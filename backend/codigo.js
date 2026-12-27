@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v19.1 · novidades com perfis'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v19.2 · novidades com perfis'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -1071,7 +1071,12 @@ function novEstado_() {
   const itens = lerSeExistir_('Novidades').filter(r => { const c = seguidas[String(r['Conta'])]; return c && (!c.temas || NOV_TEMA.test(String(r['Texto']))); }).map(r => ({
     id: String(r['ID']), conta: String(r['Conta']), data: String(r['Data']), texto: String(r['Texto'] || ''), img: String(r['Imagem'] || ''), link: String(r['Link'] || ''), tipo: String(r['Formato'] || '')
   }));
-  return { ok: true, itens, contas, atualizado: Number(p.getProperty('NOV_ULTIMA') || 0), estado: p.getProperty('NOV_ESTADO') || 'sem_chave', detalhe: p.getProperty('NOV_ERRO') || '' };
+  // Falha passageira com publicações guardadas: não vale a pena alarmar (só avisa ao fim de 2 dias sem conseguir ler).
+  const atualizado = Number(p.getProperty('NOV_ULTIMA') || 0);
+  let estado = p.getProperty('NOV_ESTADO') || 'sem_chave';
+  if ((estado === 'erro' || estado === 'rede') && itens.length && Date.now() - atualizado < 2 * 86400000) estado = 'limite';
+  else if (estado === 'limite' && Date.now() - atualizado > 2 * 86400000) estado = 'erro';
+  return { ok: true, itens, contas, atualizado, estado, detalhe: p.getProperty('NOV_ERRO') || '' };
 }
 
 function atualizarNovidades_() {
