@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v14 · Urban pelo horário semanal'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v15 · relatório com cabeçalho claro'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -709,7 +709,7 @@ function gerarRelatorio_(mes, para, teste) {
   const D = dados_({ perfil: 'Gestão', nome: 'Relatório', email: '' });
   let logo = '';
   try {
-    const r = UrlFetchApp.fetch('https://icy-academy.netlify.app/logo-branco.png', { muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch('https://icy-academy.netlify.app/logo-escuro.png', { muteHttpExceptions: true });
     if (r.getResponseCode() === 200) logo = 'data:image/png;base64,' + Utilities.base64Encode(r.getBlob().getBytes());
   } catch (e) {}
   const R = htmlRelatorio_(D, mes, logo, teste);
@@ -761,7 +761,7 @@ function htmlRelatorio_(D, mes, logo, teste) {
     .t th{font-size:8pt;color:${CINZA};text-transform:uppercase;letter-spacing:.4px;text-align:left;border-bottom:1.5px solid #B9B9CC;font-weight:bold}
     .r{text-align:right;white-space:nowrap}
     .sub td{font-weight:bold;background:#F4F4FA;border-top:1px solid #B9B9CC}
-    .tot td{font-weight:bold;font-size:10.5pt;background:${NAVY};color:#FFFFFF;border:none}
+    .tot td{font-weight:bold;font-size:11pt;color:${NAVY};border-top:2px solid ${NAVY};border-bottom:3px double ${NAVY};padding-top:7px;padding-bottom:7px}
     .grp td{font-weight:bold;color:${ROXO};padding-top:9px;border-bottom:none}
     .ind td{padding-left:18px}
     .mut{color:${CINZA}}
@@ -772,12 +772,13 @@ function htmlRelatorio_(D, mes, logo, teste) {
   let o = `<html><head><meta charset="utf-8"><style>${css}</style></head><body>`;
 
   // Cabeçalho
-  o += `<table style="background:${NAVY};color:#fff"><tr>
-    <td style="padding:16px 20px;width:90px">${logo ? `<img src="${logo}" style="width:72px;height:70px">` : `<b style="font-size:20pt">ICY</b>`}</td>
-    <td style="padding:16px 0"><div style="font-size:17pt;font-weight:bold;letter-spacing:.5px">ICY ACADEMY</div><div style="font-size:9pt;color:#B9B8F5;margin-top:3px">Escola de dança K-pop · São Brás de Alportel</div></td>
-    <td style="padding:16px 20px;text-align:right"><div style="font-size:8pt;color:#B9B8F5;text-transform:uppercase;letter-spacing:1px">Relatório mensal${teste ? ' · teste' : ''}</div>
-      <div style="font-size:15pt;font-weight:bold;margin-top:2px">${cap(nomeMes_(mes))}</div>
-      <div style="font-size:8pt;color:#B9B8F5;margin-top:4px">Período ${periodo}<br>Emitido em ${emitido}</div></td></tr></table>`;
+  // Cabeçalho sem cores de fundo: o conversor de PDF da Google ignora fundos
+  o += `<table style="border-bottom:3px solid ${ROXO}"><tr>
+    <td style="padding:4px 14px 12px 0;width:80px">${logo ? `<img src="${logo}" style="width:68px;height:67px">` : `<b style="font-size:20pt;color:${NAVY}">ICY</b>`}</td>
+    <td style="padding:4px 0 12px"><div style="font-size:18pt;font-weight:bold;letter-spacing:.5px;color:${NAVY}">ICY ACADEMY</div><div style="font-size:9pt;color:${ROXO};margin-top:3px">Escola de dança K-pop · São Brás de Alportel</div></td>
+    <td style="padding:4px 0 12px;text-align:right"><div style="font-size:8pt;color:${CINZA};text-transform:uppercase;letter-spacing:1px">Relatório mensal${teste ? ' · teste' : ''}</div>
+      <div style="font-size:16pt;font-weight:bold;margin-top:2px;color:${ROXO}">${cap(nomeMes_(mes))}</div>
+      <div style="font-size:8pt;color:${CINZA};margin-top:4px">Período ${periodo}<br>Emitido em ${emitido}</div></td></tr></table>`;
 
   // Indicadores
   const kpi = (rot, val, sub, cor) => `<td style="width:25%;padding:10px 12px;border:1px solid ${LINHA};border-top:3px solid ${cor || ROXO}">
@@ -845,6 +846,8 @@ function htmlRelatorio_(D, mes, logo, teste) {
   // 5. Previsão
   const aulas = D.calendario.filter(c => String(c.data).slice(0, 7) === prox).sort((a, c) => String(a.data).localeCompare(String(c.data)));
   const normais = aulas.filter(a => a.tipo !== 'Cancelada');
+  const DSx = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  let previstas = 0; if (!aulas.length) { const p0 = prox.split('-').map(Number); for (let d = new Date(p0[0], p0[1] - 1, 1, 12); d.getMonth() === p0[1] - 1; d.setDate(d.getDate() + 1)) { if (D.turmas.some(t => t.ativa && String(t.dia || '').toLowerCase().trim().indexOf(DSx[d.getDay()]) === 0)) previstas++; } }
   const recPrev = C.pagamentos.filter(x => x.plano.indexOf('Mensal') >= 0).reduce((s, x) => s + x.esperado, 0);
   const md = v => { const m = String(v || '').match(/-(\d{2})-(\d{2})$/); return m ? { m: m[1], d: m[2] } : null; };
   const anivs = D.alunos.filter(a => a.ativo && md(a.nascimento) && md(a.nascimento).m === prox.slice(5, 7)).sort((a, c) => md(a.nascimento).d.localeCompare(md(c.nascimento).d));
@@ -854,7 +857,7 @@ function htmlRelatorio_(D, mes, logo, teste) {
   o += `<div class="sec">5. Perspetiva para ${nm(prox)}</div><table class="t">
     ${item('Urban Xpression', C.urban.devido ? (C.urban.pago >= C.urban.devido - 0.005 ? '<span class="ok">Pago</span> ' + n(C.urban.pago) + (C.urban.data ? ' a ' + dm_(C.urban.data) : '') + ' (aluguer de ' + nm(mes) + ')' : '<span class="bad">Por pagar</span> ' + n(C.urban.devido - C.urban.pago) + ' do aluguer de ' + nm(mes)) : '<span class="mut">Sem aulas no espaço</span>')}
     ${item('Receita prevista', '<b>' + n(recPrev) + '</b> em mensalidades (alunos ativos, plano mensal)')}
-    ${item('Aulas marcadas', normais.length + (aulas.length - normais.length ? ' · ' + (aulas.length - normais.length) + ' cancelada(s): ' + aulas.filter(a => a.tipo === 'Cancelada').map(a => dm_(a.data) + ' ' + C.nomeT(a.turma)).join(', ') : ''))}
+    ${item('Aulas marcadas', !aulas.length && previstas ? previstas + ' dias de aula pelo horário habitual (calendário ainda por planear)' : normais.length + (aulas.length - normais.length ? ' · ' + (aulas.length - normais.length) + ' cancelada(s): ' + aulas.filter(a => a.tipo === 'Cancelada').map(a => dm_(a.data) + ' ' + C.nomeT(a.turma)).join(', ') : ''))}
     ${aulas.filter(a => a.tipo === 'Reposição' || (a.tipo && a.tipo !== 'Normal' && a.tipo !== 'Cancelada')).length ? item('Aulas especiais', aulas.filter(a => a.tipo && a.tipo !== 'Normal' && a.tipo !== 'Cancelada').map(a => dm_(a.data) + ' ' + C.nomeT(a.turma) + ' (' + h(a.tipo) + ')').join(', ')) : ''}
     ${item('Eventos e prazos', evs.length ? evs.map(e => '<b>' + h(e.nome) + '</b>' + (e.prazo && String(e.prazo).slice(0, 7) === prox ? ' · prazo de inscrição ' + dm_(e.prazo) : '') + (e.data && String(e.data).slice(0, 7) === prox ? ' · ' + dm_(e.data) : '') + ' <span class="mut">(' + h(e.estado) + ')</span>').join('<br>') : '<span class="mut">Nada marcado</span>')}
     ${item('Covers', cvs.length ? cvs.map(c => h(c.grupo) + ' – ' + h(c.musica) + (c.apresentacao ? ' · apresentação ' + dm_(c.apresentacao) : '') + ' <span class="mut">(' + h(c.estado) + ')</span>').join('<br>') : '<span class="mut">Nenhum em curso</span>')}
