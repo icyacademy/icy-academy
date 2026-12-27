@@ -1087,7 +1087,7 @@ VISTAS.novidades = () => {
   let h=`<div class="row"><h2 class="sec" style="flex:1">Novidades</h2><button class="btn sm" data-a="novAtualizar">Atualizar</button></div>
   <div class="chips" style="flex-wrap:wrap">${chip('tudo','Tudo')}${chip('imp','Oportunidades'+(imp.length?' · '+imp.length:''))}${chip('sug','Descobertas'+(sug.length?' · '+sug.length:''))}${chip('contas','Contas')}</div>`;
   if(!S.nov) return h+'<div class="spin"></div>';
-  if(NOV_AVISO[n.estado]) h+=`<div class="atencao" style="cursor:default;margin:0 0 12px">${NOV_AVISO[n.estado]}</div>`;
+  if(NOV_AVISO[n.estado]) h+=`<div class="atencao" style="cursor:default;margin:0 0 12px"><div>${NOV_AVISO[n.estado]}${n.detalhe?`<div class="small" style="opacity:.8;margin-top:4px;overflow-wrap:anywhere">Motivo: ${esc(n.detalhe)}</div>`:''}</div></div>`;
   if(S.novTab==='sug'){
     h+=`<p class="small muted" style="margin:0 4px 12px">Contas de dança, K-pop e anime que foram mencionadas por quem já seguem.</p>`;
     return h+(sug.length?`<div class="list">${sug.map(c=>`<div class="nv-ct"><a href="${igLink(c.conta)}" target="_blank" rel="noopener">@${esc(c.conta)}</a><div class="small">${esc(c.nome)}</div>${c.desc?`<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(c.desc)}</div>`:''}<div class="small muted" style="margin-top:4px">Mencionada por ${esc(c.por.split(', ').map(x=>'@'+x).join(', '))}</div>

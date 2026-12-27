@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v18 · novidades do Instagram'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v18.1 · novidades do Instagram'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -984,7 +984,24 @@ function metaPedido_(caminho, chave) {
 }
 function metaLer_(r) { try { return JSON.parse(r.getContentText('UTF-8')); } catch (e) { return { error: { message: 'Resposta inválida da Meta' } }; } }
 function metaGet_(caminho, chave) {
-  try { return metaLer_(UrlFetchApp.fetchAll([metaPedido_(caminho, chave)])[0]); } catch (e) { return { error: { message: 'Sem ligação à Meta', code: -1 } }; }
+  return metaVarios_([metaPedido_(caminho, chave)])[0];
+}
+/** Vários pedidos de uma vez; se o lote falhar, tenta um a um para uma conta não estragar as outras. */
+function metaVarios_(pedidos) {
+  if (!pedidos.length) return [];
+  try { return UrlFetchApp.fetchAll(pedidos).map(r => metaLer_(r)); } catch (e) { novErro_('lote', e, pedidos[0]); }
+  return pedidos.map(q => {
+    try { return metaLer_(UrlFetchApp.fetch(q.url, { headers: q.headers, muteHttpExceptions: true })); }
+    catch (e) { novErro_('pedido', e, q); return { error: { message: 'Sem ligação à Meta', code: -1 } }; }
+  });
+}
+/** Guarda o motivo da última falha, sempre sem a chave. */
+function novErro_(onde, e, pedido) {
+  let t = String((e && e.message) || e);
+  const chave = pedido ? pedido.headers.Authorization.slice(7) : '';
+  if (chave) t = t.split(chave).join('***');
+  t = t.replace(/EAA[A-Za-z0-9_-]{8,}/g, '***').replace(/https?:\/\/\S+/g, '(endereço)').slice(0, 220);
+  PropertiesService.getScriptProperties().setProperty('NOV_ERRO', onde + ': ' + t);
 }
 function descobrir_(ig, conta, campos) {
   return ig + '?fields=' + encodeURIComponent('business_discovery.username(' + conta + '){' + campos + '}');
@@ -992,14 +1009,14 @@ function descobrir_(ig, conta, campos) {
 /** Troca a chave colada em META_TOKEN pela chave da página (a que dura mais) e descobre a conta da ICY. */
 function metaLigacao_() {
   const p = PropertiesService.getScriptProperties();
-  const colada = String(p.getProperty('META_TOKEN') || '').trim();
+  const colada = String(p.getProperty('META_TOKEN') || '').replace(/[^A-Za-z0-9_|.-]/g, ''); // sem espaços, quebras de linha ou aspas
   if (!colada) return { erro: 'sem_chave' };
   const marca = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, colada));
   if (p.getProperty('META_MARCA') === marca && p.getProperty('META_IG')) {
     return { ig: p.getProperty('META_IG'), chave: p.getProperty('META_PAGINA') || colada };
   }
   const j = metaGet_('me/accounts?fields=' + encodeURIComponent('access_token,instagram_business_account'), colada);
-  if (j.error) return { erro: j.error.code === -1 ? 'rede' : 'chave' };
+  if (j.error) { if (j.error.code !== -1) novErro_('chave', j.error); return { erro: j.error.code === -1 ? 'rede' : j.error.code === 190 ? 'chave' : 'erro' }; }
   const pag = (j.data || []).find(x => x.instagram_business_account);
   if (!pag) return { erro: 'sem_pagina' };
   const ig = pag.instagram_business_account.id;
@@ -1014,9 +1031,10 @@ function novidades_(user, req) {
   const p = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
   const ultima = Number(p.getProperty('NOV_ULTIMA') || 0), idade = Date.now() - ultima;
   const nova = p.getProperty('META_TOKEN') && p.getProperty('NOV_ESTADO') !== 'ok';
-  if ((idade > NOV_HORAS * 3600000 || (req.forcar && idade > 60000) || (nova && idade > 60000)) && !cache.get('nov_a_correr')) {
+  if ((idade > NOV_HORAS * 3600000 || (req.forcar && idade > 20000) || (nova && idade > 20000)) && !cache.get('nov_a_correr')) {
     cache.put('nov_a_correr', '1', 180);
     try {
+      p.deleteProperty('NOV_ERRO');
       p.setProperty('NOV_ESTADO', atualizarNovidades_());
       p.setProperty('NOV_ULTIMA', String(Date.now()));
     } finally { cache.remove('nov_a_correr'); }
@@ -1033,7 +1051,7 @@ function novEstado_() {
   const itens = lerSeExistir_('Novidades').filter(r => seguidas.has(String(r['Conta']))).map(r => ({
     id: String(r['ID']), conta: String(r['Conta']), data: String(r['Data']), texto: String(r['Texto'] || ''), img: String(r['Imagem'] || ''), link: String(r['Link'] || '')
   }));
-  return { ok: true, itens, contas, atualizado: Number(p.getProperty('NOV_ULTIMA') || 0), estado: p.getProperty('NOV_ESTADO') || 'sem_chave' };
+  return { ok: true, itens, contas, atualizado: Number(p.getProperty('NOV_ULTIMA') || 0), estado: p.getProperty('NOV_ESTADO') || 'sem_chave', detalhe: p.getProperty('NOV_ERRO') || '' };
 }
 
 function atualizarNovidades_() {
@@ -1045,13 +1063,14 @@ function atualizarNovidades_() {
   if (lig.erro) return lig.erro;
 
   const seguir = contas.filter(c => c['Estado'] === 'Seguir').map(c => ({ conta: novConta_(c['Conta']), temas: c['Só temas'] === 'Sim' })).filter(c => c.conta);
-  let resp;
-  try {
-    resp = UrlFetchApp.fetchAll(seguir.map(c => metaPedido_(descobrir_(lig.ig, c.conta, 'username,name,media.limit(12){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}'), lig.chave))).map(metaLer_);
-  } catch (e) { return 'rede'; }
+  const resp = metaVarios_(seguir.map(c => metaPedido_(descobrir_(lig.ig, c.conta, 'username,name,media.limit(12){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}'), lig.chave)));
   // 190 = chave expirada ou retirada
   if (resp.some(j => j.error && j.error.code === 190)) { PropertiesService.getScriptProperties().deleteProperty('META_MARCA'); return 'chave'; }
-  if (!resp.some(j => j.business_discovery)) return 'erro';
+  if (!resp.some(j => j.business_discovery)) {
+    const f = resp.find(j => j.error && j.error.code !== -1);
+    if (f) novErro_('leitura', f.error);
+    return f ? 'erro' : 'rede';
+  }
 
   const desde = Date.now() - NOV_DIAS * 86400000;
   const posts = [], leitura = {}, nomes = {}, mencoes = {}, falhou = new Set();
@@ -1100,8 +1119,7 @@ function sugerirContas_(lig, mencoes, conhecidas) {
   const cand = Object.keys(mencoes).filter(k => !conhecidas.has(k) && !jaVistas.has(k) && k !== NOV_PROPRIA)
     .sort((a, b) => mencoes[b].size - mencoes[a].size).slice(0, 25);
   if (!cand.length) return [];
-  let resp;
-  try { resp = UrlFetchApp.fetchAll(cand.map(k => metaPedido_(descobrir_(lig.ig, k, 'username,name,biography,media.limit(1){timestamp}'), lig.chave))).map(metaLer_); } catch (e) { return []; }
+  const resp = metaVarios_(cand.map(k => metaPedido_(descobrir_(lig.ig, k, 'username,name,biography,media.limit(1){timestamp}'), lig.chave)));
   const out = [], tratadas = [];
   resp.forEach((j, i) => {
     const k = cand[i], bd = j.business_discovery;
