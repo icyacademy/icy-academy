@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v18.1 · novidades do Instagram'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v18.2 · novidades do Instagram'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -978,27 +978,34 @@ function novConta_(v) {
   return /^[a-z0-9._]{2,30}$/.test(t) ? t : '';
 }
 
-/** Pedidos à Meta. A chave vai no cabeçalho, para nunca aparecer em endereços nem em mensagens de erro. */
-function metaPedido_(caminho, chave) {
-  return { url: META + caminho, headers: { Authorization: 'Bearer ' + chave }, muteHttpExceptions: true };
-}
-function metaLer_(r) { try { return JSON.parse(r.getContentText('UTF-8')); } catch (e) { return { error: { message: 'Resposta inválida da Meta' } }; } }
-function metaGet_(caminho, chave) {
-  return metaVarios_([metaPedido_(caminho, chave)])[0];
-}
-/** Vários pedidos de uma vez; se o lote falhar, tenta um a um para uma conta não estragar as outras. */
-function metaVarios_(pedidos) {
-  if (!pedidos.length) return [];
-  try { return UrlFetchApp.fetchAll(pedidos).map(r => metaLer_(r)); } catch (e) { novErro_('lote', e, pedidos[0]); }
-  return pedidos.map(q => {
-    try { return metaLer_(UrlFetchApp.fetch(q.url, { headers: q.headers, muteHttpExceptions: true })); }
-    catch (e) { novErro_('pedido', e, q); return { error: { message: 'Sem ligação à Meta', code: -1 } }; }
-  });
+/* Pedidos à Meta. A chave vai no corpo do pedido, para nunca aparecer em endereços nem em mensagens de erro.
+ * Vão todos juntos num único pedido em lote (até 50): a Google bloqueia muitos pedidos seguidos ao mesmo site. */
+function metaGet_(caminho, chave) { return metaVarios_([caminho], chave)[0]; }
+function metaVarios_(caminhos, chave) {
+  const out = caminhos.map(() => null);
+  for (let volta = 0; volta < 2; volta++) {
+    const falta = out.map((x, i) => x ? -1 : i).filter(i => i >= 0).slice(0, 50);
+    if (!falta.length) break;
+    if (volta) Utilities.sleep(1500);
+    try {
+      const r = UrlFetchApp.fetch(META, { method: 'post', muteHttpExceptions: true, payload: {
+        access_token: chave, include_headers: 'false', batch: JSON.stringify(falta.map(i => ({ method: 'GET', relative_url: caminhos[i] })))
+      } });
+      const j = JSON.parse(r.getContentText('UTF-8'));
+      if (!Array.isArray(j)) {
+        const er = j.error || { message: 'Resposta inesperada da Meta' };
+        if (er.code === 190) return caminhos.map(() => ({ error: er }));
+        novErro_('lote', er, chave);
+        continue;
+      }
+      j.forEach((x, n) => { if (x && x.body) try { out[falta[n]] = JSON.parse(x.body); } catch (e) {} }); // null = a Meta não respondeu a tempo a esse
+    } catch (e) { novErro_('ligação', e, chave); }
+  }
+  return out.map(x => x || { error: { message: 'Sem resposta da Meta', code: -1 } });
 }
 /** Guarda o motivo da última falha, sempre sem a chave. */
-function novErro_(onde, e, pedido) {
+function novErro_(onde, e, chave) {
   let t = String((e && e.message) || e);
-  const chave = pedido ? pedido.headers.Authorization.slice(7) : '';
   if (chave) t = t.split(chave).join('***');
   t = t.replace(/EAA[A-Za-z0-9_-]{8,}/g, '***').replace(/https?:\/\/\S+/g, '(endereço)').slice(0, 220);
   PropertiesService.getScriptProperties().setProperty('NOV_ERRO', onde + ': ' + t);
@@ -1063,7 +1070,7 @@ function atualizarNovidades_() {
   if (lig.erro) return lig.erro;
 
   const seguir = contas.filter(c => c['Estado'] === 'Seguir').map(c => ({ conta: novConta_(c['Conta']), temas: c['Só temas'] === 'Sim' })).filter(c => c.conta);
-  const resp = metaVarios_(seguir.map(c => metaPedido_(descobrir_(lig.ig, c.conta, 'username,name,media.limit(12){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}'), lig.chave)));
+  const resp = metaVarios_(seguir.map(c => descobrir_(lig.ig, c.conta, 'username,name,biography,media.limit(12){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}')), lig.chave);
   // 190 = chave expirada ou retirada
   if (resp.some(j => j.error && j.error.code === 190)) { PropertiesService.getScriptProperties().deleteProperty('META_MARCA'); return 'chave'; }
   if (!resp.some(j => j.business_discovery)) {
@@ -1074,18 +1081,17 @@ function atualizarNovidades_() {
 
   const desde = Date.now() - NOV_DIAS * 86400000;
   const posts = [], leitura = {}, nomes = {}, mencoes = {}, falhou = new Set();
+  const juntar = (txt, conta) => novMencoes_(txt).forEach(k => (mencoes[k] = mencoes[k] || new Set()).add(conta));
   resp.forEach((j, i) => {
     const c = seguir[i], bd = j.business_discovery;
     if (!bd) { falhou.add(c.conta); leitura[c.conta] = j.error && j.error.error_subcode === 2207013 ? 'Não disponível' : 'Falhou'; return; }
     leitura[c.conta] = 'OK'; nomes[c.conta] = bd.name || '';
+    juntar(String(bd.biography || ''), c.conta);
     ((bd.media && bd.media.data) || []).forEach(m => {
       const txt = String(m.caption || ''), t = novTempo_(m.timestamp);
       if (!(t >= desde) || (c.temas && !NOV_TEMA.test(txt))) return;
       posts.push([m.id, c.conta, new Date(t).toISOString(), txt.slice(0, 3000), m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '', m.permalink || '']);
-      (txt.match(/@[a-z0-9._]{3,30}/gi) || []).forEach(x => {
-        const k = novConta_(x.replace(/\.+$/, ''));
-        if (k) (mencoes[k] = mencoes[k] || new Set()).add(c.conta);
-      });
+      juntar(txt, c.conta);
     });
   });
   const sugestoes = sugerirContas_(lig, mencoes, new Set(contas.map(c => novConta_(c['Conta']))));
@@ -1112,6 +1118,21 @@ function atualizarNovidades_() {
 // A Meta escreve o fuso como +0000; o formato normal é +00:00
 function novTempo_(v) { return Date.parse(String(v || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); }
 
+/** Nomes de conta num texto. A Meta retira o "@" das legendas de outras contas, por isso reconhece-os pelo formato. */
+function novMencoes_(txt) {
+  const out = new Set();
+  String(txt).replace(/https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+|#\S+/g, ' ').split(/[^A-Za-z0-9._@\u00C0-\u024F]+/).forEach(w => {
+    const arroba = w[0] === '@', k = w.replace(/^@/, '').replace(/^\.+|\.+$/g, '');
+    if (!/^[a-z0-9._]{4,30}$/.test(k) || !/[a-z]{3}/.test(k)) return;
+    if (/\.(com|pt|net|org|eu)$/.test(k)) return;
+    const formato = /[a-z0-9][._]+[a-z0-9]/.test(k) || /[a-z]\d/.test(k);
+    const composto = k.length >= 8 && /danc|kpop|crew|studio|estudio|academ|escola|school|fest|anime|cosplay|oficial|portugal/.test(k) &&
+      !/^(dance[a-z]{0,3}|danc[a-z]{0,6}|academia[s]?|academi[a-z]{0,5}|escolas?|estudios?|festiva[a-z]{0,5}|festej[a-z]*|manifest[a-z]*|oficial[a-z]{0,6}|portugal)$/.test(k);
+    if (arroba || formato || composto) out.add(k);
+  });
+  return out;
+}
+
 /** Contas novas: vê quem é mencionado pelas contas seguidas e sugere só organizações do tema (nunca perfis pessoais). */
 function sugerirContas_(lig, mencoes, conhecidas) {
   const p = PropertiesService.getScriptProperties();
@@ -1119,8 +1140,8 @@ function sugerirContas_(lig, mencoes, conhecidas) {
   const cand = Object.keys(mencoes).filter(k => !conhecidas.has(k) && !jaVistas.has(k) && k !== NOV_PROPRIA)
     .sort((a, b) => mencoes[b].size - mencoes[a].size).slice(0, 25);
   if (!cand.length) return [];
-  const resp = metaVarios_(cand.map(k => metaPedido_(descobrir_(lig.ig, k, 'username,name,biography,media.limit(1){timestamp}'), lig.chave)));
-  const out = [], tratadas = [];
+  const resp = metaVarios_(cand.map(k => descobrir_(lig.ig, k, 'username,name,biography,media.limit(1){timestamp}')), lig.chave);
+  const out = [], pt = [], tratadas = []; // as portuguesas aparecem primeiro
   resp.forEach((j, i) => {
     const k = cand[i], bd = j.business_discovery;
     if (!bd && !(j.error && j.error.error_subcode === 2207013)) return; // falha passageira: tenta noutro dia
@@ -1128,11 +1149,11 @@ function sugerirContas_(lig, mencoes, conhecidas) {
     if (!bd) return;
     const txt = [bd.name, bd.biography, k].join(' ');
     const ult = bd.media && bd.media.data && bd.media.data[0] ? novTempo_(bd.media.data[0].timestamp) : 0;
-    if (!NOV_TEMA.test(txt) || !NOV_ORG.test(txt) || !NOV_PT.test(txt) || ult < Date.now() - 365 * 86400000) return;
-    out.push([k, bd.name || '', 'Sugerida', 'Não', Array.from(mencoes[k]).join(', '), 'OK', String(bd.biography || '').slice(0, 300)]);
+    if (!NOV_TEMA.test(txt) || !NOV_ORG.test(txt) || ult < Date.now() - 365 * 86400000) return;
+    (NOV_PT.test(txt) ? pt : out).push([k, bd.name || '', 'Sugerida', 'Não', Array.from(mencoes[k]).join(', '), 'OK', String(bd.biography || '').slice(0, 300)]);
   });
   p.setProperty('NOV_VISTAS', vistas.concat(tratadas).slice(-300).join(','));
-  return out;
+  return pt.concat(out);
 }
 
 /** Seguir, ignorar ou juntar uma conta. */
