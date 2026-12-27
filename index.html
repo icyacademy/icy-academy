@@ -1152,7 +1152,7 @@ function sino(){const n=novPorVer();return `<button class="sino${n?' tem':''}" d
 /* ----- O que conta como oportunidade: algo do tema que ainda vai acontecer, ou com inscrições abertas. ----- */
 const NOV_MES={jan:1,feb:2,fev:2,mar:3,apr:4,abr:4,may:5,mai:5,jun:6,jul:7,aug:8,ago:8,sep:9,set:9,oct:10,out:10,nov:11,dec:12,dez:12};
 const NOV_MES_RE='(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|january|february|march|april|may|june|july|august|september|october|november|december)';
-function novLimpo(t){return String(t||'').normalize('NFKC')}
+function novLimpo(t){return String(t||'').replace(/[™®©℠]/g,'').normalize('NFKC')}
 /* Todas as datas do texto: {ini, fim, prazo, mes}. Sem ano escrito, conta a partir do dia da publicação. */
 function novDatas(texto,pub){
   const t=novLimpo(texto), p=iso(new Date(pub)), anos=[...new Set(t.match(/\b20[2-3]\d\b/g)||[])], out=[], feito=[];
@@ -1176,7 +1176,7 @@ function novTitulo(t,conta){
   if(up>tot*.7) l=l.split(' ').map(w=>/^(KCAP|WOD|FNAC|ICY|KCP)\b/.test(w)||!/[AEIOUÀ-Ý]/.test(w)?w:/^(DE|DA|DO|DAS|DOS|E|A|O|EM|NA|NO|THE|OF|ARE|AND|IN)$/.test(w)?w.toLowerCase():w[0]+w.slice(1).toLowerCase()).join(' ').replace(/^./,c=>c.toUpperCase());
   return l;
 }
-function novLocal(t){const m=/📍\s*([^\n]{3,70})/u.exec(novLimpo(t));return m?m[1].replace(/[^\p{L}\p{N}\s.,()'’|\/–-]/gu,'').replace(/\s*\|\s*/g,', ').replace(/\s+/g,' ').trim():''}
+function novLocal(t){const m=/📍\s*((?:(?!\p{Extended_Pictographic})[^\n\u2028]){3,70})/u.exec(novLimpo(t));return m?m[1].replace(/[^\p{L}\p{N}\s.,()'’|\/–-]/gu,'').replace(/\s*\|\s*/g,', ').replace(/\s+/g,' ').trim():''}
 function novAnalisar(x){
   const t=novLimpo(x.texto), h=hoje(), idade=(Date.now()-new Date(x.data))/864e5;
   const abertas=/inscri[çc][õo]es\s+(j[áa]\s+)?(est[ãa]o\s+)?abertas|abertas\s+(as\s+)?(inscri|candidat)|abriram\s+as\s+inscri|inscreve(m)?-te|inscrevam-se|regist(e|r)a-te|registrations?\s+(are\s+|is\s+)?(now\s+)?open|(sign ?up|apply|register)\s+(now|here)|candidaturas?\s+abertas|bilhetes\s+([àa]\s+venda|j[áa]|dispon)/i.test(t);
