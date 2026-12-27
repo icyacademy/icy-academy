@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v15 · relatório com cabeçalho claro'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v16 · cópia de segurança mensal'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -560,9 +560,30 @@ function ativarRelatorioMensal() {
   try { SpreadsheetApp.getActive().toast('Relatório mensal ativado: chega no dia 1 de cada mês, por volta das 9h.'); } catch (e) {}
 }
 
+/* ---------- Cópia de segurança mensal ----------
+ * Corre no dia 1 de cada mês, junto com o relatório (mesmo acionador).
+ * Copia a folha inteira para "Cópias de segurança" e guarda as últimas 12. */
+const COPIAS_GUARDAR = 12;
+function copiaSeguranca_(mes) {
+  const ss = SpreadsheetApp.getActive();
+  const ficheiro = DriveApp.getFileById(ss.getId());
+  const pais = ficheiro.getParents();
+  const base = pais.hasNext() ? pais.next() : DriveApp.getRootFolder();
+  const it = base.getFoldersByName('Cópias de segurança');
+  const pasta = it.hasNext() ? it.next() : base.createFolder('Cópias de segurança');
+  const copia = ficheiro.makeCopy('Cópia de segurança · ' + nomeMes_(mes) + ' (' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + ')', pasta);
+  const todas = [];
+  const fs = pasta.getFiles();
+  while (fs.hasNext()) { const f = fs.next(); if (f.getName().indexOf('Cópia de segurança') === 0) todas.push(f); }
+  todas.sort((x, y) => y.getDateCreated() - x.getDateCreated());
+  todas.slice(COPIAS_GUARDAR).forEach(f => f.setTrashed(true));
+  return copia.getUrl();
+}
+
 function relatorioMensal() {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
   const mes = Utilities.formatDate(d, TZ, 'yyyy-MM');
+  try { copiaSeguranca_(mes); } catch (e) { console.error('Cópia de segurança falhou: ' + e); }
   if (mes < RELATORIO_DESDE) return;
   const para = ler_('Professores').filter(r => r['Ativo'] !== 'Não' && r['Relatório mensal'] === 'Sim').map(r => String(r['Email Google'] || '').trim()).filter(Boolean);
   if (para.length) gerarRelatorio_(mes, para);
