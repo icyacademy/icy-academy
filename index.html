@@ -16,9 +16,10 @@
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="config.js"></script>
 <style>
+@font-face{font-family:'Pirata One';src:url('fonts/PirataOne-Regular.ttf') format('truetype');font-display:swap}
 :root{
   --bg:#05051f; --bg2:#0b0b2e; --card:#11113a; --card2:#181850; --line:#26266e;
   --txt:#f4f2ff; --txt2:#a9a8d8; --txt3:#7a79b0;
@@ -145,7 +146,7 @@ label.lb{display:block;font-size:13px;color:var(--txt2);margin:12px 2px 6px}
 .cover .mu{font-family:'Pirata One',serif;font-size:26px;line-height:1.1}
 .cover .gr{color:var(--lilas);font-weight:500}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.yt{display:inline-flex;align-items:center;gap:6px;background:#2a0d18;color:#ff8aa0;border:1px solid #5a1d30;border-radius:999px;padding:8px 14px;font-size:14px;text-decoration:none}
+.yt{display:inline-flex;align-items:center;gap:6px;background:#1d1d58;color:var(--lilas);border:1px solid #3a3a8e;border-radius:999px;padding:8px 14px;font-size:14px;text-decoration:none}
 .cal-day{margin-top:14px}
 .cal-day .dt{font-weight:600;margin:0 4px 6px;font-size:14px;color:var(--txt2)}
 .aula{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;margin-bottom:6px}
@@ -159,7 +160,7 @@ label.lb{display:block;font-size:13px;color:var(--txt2);margin:12px 2px 6px}
 .sheet h4{font-family:'Pirata One',serif;font-weight:400;font-size:28px;margin:0 0 4px}
 @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
-.perfil{text-align:center;padding-top:4px}
+.perfil{text-align:center;padding-top:4px;background:radial-gradient(circle at 50% 74px,rgba(139,140,242,.28),transparent 120px)}
 .pf-av{display:inline-block;padding:4px;border-radius:50%;background:var(--grad);margin-bottom:10px}
 .pf-av .av.big{width:120px;height:120px;font-size:40px;border:3px solid var(--bg2)}
 .perfil h4{margin:0 0 6px}
