@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v16 · cópia de segurança mensal'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v17 · despesas na app'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -76,6 +76,8 @@ function doPost(e) {
         case 'guardarEvento': return json_(guardarEvento_(user, req));
         case 'apagarPagamento': return json_(apagarPagamento_(user, req));
         case 'guardarPagEspaco': return json_(guardarPagEspaco_(user, req));
+        case 'guardarDespesa': return json_(guardarDespesa_(user, req));
+        case 'apagarDespesa': return json_(apagarDespesa_(user, req));
         case 'apagarPagEspaco': return json_(apagarPagEspaco_(user, req));
         case 'apagarEvento': return json_(apagarPorId_('Eventos', req.id));
         case 'apagarCover': return json_(apagarCover_(user, req));
@@ -187,6 +189,7 @@ function dados_(user) {
     professores: professores_().filter(p => p.ativo).map(p => ({ nome: p.nome, email: p.email, perfil: p.perfil }))
   };
   if (user.perfil === 'Gestão') {
+    out.despesas = lerSeExistir_('Despesas').filter(x => x['Data'] && num_(x['Valor (€)']) != null).map(x => ({ data: String(x['Data']).slice(0, 10), desc: x['Descrição'] || '', cat: x['Categoria'] || 'Outros', valor: num_(x['Valor (€)']), notas: x['Notas'] || '' }));
     out.espaco = { nome: 'Urban Xpression', precoHora: ESPACO_EUR_HORA, desde: ESPACO_DESDE };
     out.pagEspaco = lerSeExistir_('Pagamentos Urban').filter(p => p['Mês (AAAA-MM)']).map(p => ({ mes: String(p['Mês (AAAA-MM)']), valor: num_(p['Valor (€)']), metodo: p['Método'], data: p['Data de pagamento'], horas: num_(p['Horas']), por: p['Registado por'], notas: p['Notas'] }));
     out.pagamentos = ler_('Pagamentos').filter(p => p['ID do aluno']).map(p => ({ aluno: p['ID do aluno'], mes: p['Mês (AAAA-MM)'], valor: num_(p['Valor (€)']), metodo: p['Método'], data: p['Data de pagamento'], notas: p['Notas'] }));
@@ -413,6 +416,29 @@ function guardarPagEspaco_(user, req) {
   sh.getRange(sh.getLastRow() + 1, 1, 1, 7).setValues([[p.mes, Number(p.valor), paraData_(p.data || fmtData_(new Date())), p.metodo || '', Number(p.horas) || '', user.nome, p.notas || '']]);
   return { ok: true };
 }
+/* ---------- Despesas (registadas na app ou na folha) ---------- */
+function guardarDespesa_(user, req) {
+  gestao_(user);
+  const d = req.despesa || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data) || !(Number(d.valor) > 0) || !String(d.desc || '').trim()) throw new Error('Despesa incompleta');
+  garantirDespesas_();
+  const sh = SpreadsheetApp.getActive().getSheetByName('Despesas');
+  const t = tabela_(sh);
+  acrescentar_(sh, t, [{ 'Data': paraData_(d.data), 'Descrição': String(d.desc).trim(), 'Categoria': d.cat || 'Outros', 'Valor (€)': Number(d.valor), 'Notas': d.notas || '' }]);
+  return { ok: true };
+}
+function apagarDespesa_(user, req) {
+  gestao_(user);
+  const d = req.despesa || {};
+  const sh = SpreadsheetApp.getActive().getSheetByName('Despesas');
+  if (!sh) throw new Error('Separador Despesas não encontrado');
+  const t = tabela_(sh);
+  const i = t.linhas.findIndex(x => String(x['Data']).slice(0, 10) === d.data && String(x['Descrição'] || '') === String(d.desc || '') && Math.abs(Number(x['Valor (€)']) - Number(d.valor)) < 0.005);
+  if (i < 0) throw new Error('Despesa não encontrada na folha');
+  sh.deleteRow(i + 2);
+  return { ok: true };
+}
+
 function apagarPagEspaco_(user, req) {
   gestao_(user);
   const p = req.pagamento || {};

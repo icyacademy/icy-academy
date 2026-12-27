@@ -252,6 +252,19 @@ label.lb{display:block;font-size:13px;color:var(--txt2);margin:12px 2px 6px}
 .ux-x{background:none;border:0;padding:6px;cursor:pointer;opacity:.6}
 .ux-x svg{stroke:var(--txt2)}
 .ux-x.armado{opacity:1;color:var(--falta);font-size:12px}
+.dp-cats{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.dp-cat{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:10px;font-size:13px}
+.dp-cat span{color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-bar{height:8px;background:var(--bg2);border-radius:99px;overflow:hidden}
+.dp-bar i{display:block;height:100%;background:var(--grad);border-radius:99px}
+.dp-novo{background:var(--grad);color:#fff;box-shadow:0 6px 22px rgba(139,140,242,.3)}
+.dp-novo svg{stroke:#fff}
+.dp-dt{width:42px;flex:none;text-align:center;border-radius:10px;background:var(--card2);padding:4px 0}
+.dp-dt b{display:block;font-family:'Pirata One',serif;font-weight:400;font-size:20px;line-height:1}
+.dp-dt span{font-size:10px;color:var(--lilas);text-transform:uppercase}
+.dp-chips{display:flex;flex-wrap:wrap;gap:6px}
+.dp-chips button{background:var(--bg2);border:1px solid var(--line);color:var(--txt2);border-radius:999px;padding:7px 12px;font-size:13px;font-family:inherit;cursor:pointer}
+.dp-chips button.on{background:var(--card2);border-color:var(--peri);color:#fff}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px;margin-top:8px}
 .kv dt{color:var(--txt3)} .kv dd{margin:0;word-break:break-word}
 .toast{position:fixed;left:50%;top:calc(var(--safe-t) + 64px);transform:translateX(-50%);background:#1d1d5a;border:1px solid var(--peri);color:#fff;padding:10px 16px;border-radius:999px;z-index:80;font-size:14px;max-width:90vw;text-align:center;animation:fade .2s}
@@ -1034,9 +1047,10 @@ VISTAS.pag = () => {
   const esp=ests.reduce((s,x)=>s+x.s.esperado,0), rec=(S.d.pagamentos||[]).filter(p=>p.mes===m).reduce((s,p)=>s+(p.valor||0),0);
   const falta=ests.filter(x=>x.s.cls==='bad'||x.s.cls==='warn');
   let h=`<h2 class="sec">Pagamentos</h2>
-  <div class="seg" style="margin-bottom:12px">${[['alunas','Alunos'],['urban','Urban Xpression']].map(([k,t])=>`<button class="${(S.pagTab||'alunas')===k?'on':''}" data-a="pagTab" data-x="${k}">${t}</button>`).join('')}</div>
+  <div class="seg" style="margin-bottom:12px">${[['alunas','Alunos'],['urban','Urban'],['desp','Despesas']].map(([k,t])=>`<button class="${(S.pagTab||'alunas')===k?'on':''}" data-a="pagTab" data-x="${k}">${t}</button>`).join('')}</div>
   <div class="datebar"><button class="icobtn" data-a="mesPag" data-n="-1">${ic('left',18)}</button><div class="d">${mesPT(m)}</div><button class="icobtn" data-a="mesPag" data-n="1">${ic('right',18)}</button></div>`;
   if(S.pagTab==='urban') return h+vistaUrban(m);
+  if(S.pagTab==='desp') return h+vistaDespesas(m);
   h+=`<div class="stats"><div class="stat"><b>${eur(rec).replace(',00','')}</b><span>recebido</span></div><div class="stat"><b>${eur(esp).replace(',00','')}</b><span>previsto</span></div><div class="stat"><b style="color:var(--falta)">${falta.length}</b><span>por pagar</span></div></div>`;
   if(!als.length) return h+`<div class="card empty" style="margin-top:12px">Ainda não há alunos.</div>`;
   const ordem={bad:0,warn:1,'':2,ok:3};
@@ -1112,6 +1126,54 @@ function vistaUrban(m){
   if(meses.length>1||meses[0]!==m) h+=`<h3>Histórico</h3><div class="list">${meses.map(x=>{const k=contaUrban(x);return `<div class="pay" data-a="irMesPag" data-x="${x}" style="${x===m?'border-color:var(--peri)':''}"><div style="flex:1">${esc(cap(mesPT(x)))}<div class="small muted">${fmtH(k.horas+k.horasPrev)}</div></div><b style="margin-right:8px">${eur(k.total)}</b><span class="badge ${k.est.cls}">${esc(k.est.txt)}</span></div>`}).join('')}</div>`;
   return h;
 }
+/* ---------- Despesas ---------- */
+const CATS_DESP=['Professora','Guarda-roupa','Material','Eventos e concursos','Transporte','Divulgação','Espaço (extra)','Outros'];
+function vistaDespesas(m){
+  const ds=(S.d.despesas||[]).filter(d=>String(d.data).slice(0,7)===m).sort((a,b)=>b.data.localeCompare(a.data));
+  const u=contaUrban(m), urb=u.total;
+  const tot=ds.reduce((x,d)=>x+(d.valor||0),0);
+  const porCat={}; ds.forEach(d=>{porCat[d.cat]=(porCat[d.cat]||0)+(d.valor||0)}); if(urb) porCat['Urban Xpression']=urb;
+  const max=Math.max(1,...Object.values(porCat));
+  let h=`<div class="ux-card" style="margin-top:12px">
+    <div class="k">Despesas · ${esc(mesPT(m))}</div>
+    <div class="ux-val">${eur(tot+urb).replace(',00','')}</div>
+    <div class="ux-sub">${ds.length} registada${ds.length===1?'':'s'}${urb?' + aluguer Urban '+eur(urb)+' (automático)':''}</div>
+    ${Object.keys(porCat).length?`<div class="dp-cats">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="dp-cat"><span>${esc(k)}</span><div class="dp-bar"><i style="width:${Math.max(4,Math.round(v*100/max))}%"></i></div><b>${eur(v)}</b></div>`).join('')}</div>`:''}
+    <button class="ux-pagar dp-novo" data-a="novaDespesa">${ic('plus',20)} Registar despesa</button>
+  </div>`;
+  h+=`<h3>Registadas</h3>`+(ds.length?`<div class="list">${ds.map(d=>`<div class="pay" data-a="verDespesa" data-i="${S.d.despesas.indexOf(d)}"><div class="dp-dt"><b>${esc(d.data.slice(8,10))}</b><span>${esc(MESES[Number(d.data.slice(5,7))-1].slice(0,3))}</span></div><div style="flex:1;min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.desc)}</div><div class="small muted">${esc(d.cat)}</div></div><b>${eur(d.valor)}</b></div>`).join('')}</div>`
+    :`<div class="card empty small">Sem despesas registadas neste mês.${urb?' O aluguer da Urban Xpression já entra sozinho.':''}</div>`);
+  if(urb) h+=`<div class="small muted" style="margin:10px 4px">O aluguer do espaço é calculado a partir das aulas e não precisa de ser registado aqui.</div>`;
+  return h;
+}
+function formDespesa(){
+  const m=S.mesPag; const hj=hoje(); const dflt=hj.slice(0,7)===m?hj:m+'-01';
+  abrirSheet(`<h4>Nova despesa</h4><div class="muted small">${esc(mesPT(m))}</div>
+  <form id="fdp" style="margin-top:6px">
+    <label class="lb">Descrição *</label><input class="in" name="desc" required placeholder="Ex.: Pagamento à professora">
+    <div class="row"><div style="flex:1"><label class="lb">Valor (€) *</label><input class="in" name="valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
+    <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${dflt}" required></div></div>
+    <label class="lb">Categoria</label><div class="dp-chips" id="dpCat">${CATS_DESP.map((c,i)=>`<button type="button" class="${i===0?'on':''}" data-x="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <label class="lb">Notas</label><input class="in" name="notas" placeholder="Opcional">
+    <button class="btn pri full" style="margin-top:16px">Guardar despesa</button>
+  </form>`);
+  let cat=CATS_DESP[0];
+  document.querySelectorAll('#dpCat button').forEach(b=>b.onclick=()=>{cat=b.dataset.x;document.querySelectorAll('#dpCat button').forEach(x=>x.classList.toggle('on',x===b))});
+  document.getElementById('fdp').onsubmit=e=>{e.preventDefault();const f=e.target;
+    const d={data:f.data.value,desc:f.desc.value.trim(),cat,valor:Number(f.valor.value),notas:f.notas.value.trim()};
+    if(!d.desc||!(d.valor>0)) return;
+    S.d.despesas=(S.d.despesas||[]).concat([d]); lsSet('icy_dados',S.d);
+    if(d.data.slice(0,7)!==S.mesPag) S.mesPag=d.data.slice(0,7);
+    enfileirar('guardarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa registada');
+  };
+}
+function verDespesa(i){
+  const d=(S.d.despesas||[])[i]; if(!d) return;
+  abrirSheet(`<h4>${esc(d.desc)}</h4><div class="muted">${esc(d.cat)}</div>
+  <div class="ux-val" style="margin:14px 0 4px">${eur(d.valor)}</div>
+  <div class="pi-body" style="border:0;padding:0">${`<div class="pi-row"><span>Data</span><b>${esc(d.data.split('-').reverse().join('/'))}</b></div>`}${d.notas?`<div class="pi-row"><span>Notas</span><b>${esc(d.notas)}</b></div>`:''}</div>
+  <button type="button" class="btn danger full" style="margin-top:16px" data-a="apagar" data-o="desp" data-i="${i}">Apagar despesa</button>`);
+}
 function pagUrban(){
   const m=S.mesPag, c=contaUrban(m), falta=Math.max(0,c.total-c.pago);
   abrirSheet(`<h4>Pagar à ${URBAN}</h4><div class="muted small">${mesPT(m)} · ${fmtH(c.horas+c.horasPrev)} × ${eur(c.ph)}</div>
@@ -1166,6 +1228,7 @@ function atencaoAula(){
 function armado(el){ if(el.dataset.armed){return true} el.dataset.armed='1'; const t=el.innerHTML; el.textContent='Toque outra vez para apagar'; el.classList.add('armado'); setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.innerHTML=t;el.classList.remove('armado')}},3500); return false }
 function apagar(o,id,i){
   if(o==='pag'){ const p=S.d.pagamentos[i]; if(!p) return; S.d.pagamentos.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarPagamento',{pagamento:p}); verPag(p.aluno); render(); toast('Pagamento apagado'); return; }
+  if(o==='desp'){ const d=(S.d.despesas||[])[i]; if(!d) return; S.d.despesas.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa apagada'); return; }
   if(o==='pagU'){ const p=(S.d.pagEspaco||[])[i]; if(!p) return; S.d.pagEspaco.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarPagEspaco',{pagamento:p}); render(); toast('Pagamento apagado'); return; }
   if(o==='evento'){ S.d.eventos=(S.d.eventos||[]).filter(x=>x.id!==id); lsSet('icy_dados',S.d); enfileirar('apagarEvento',{id}); fecharSheet(); render(); toast('Evento apagado'); return; }
   if(o==='cover'){ S.d.covers=(S.d.covers||[]).filter(x=>x.id!==id); S.d.posicoes=(S.d.posicoes||[]).filter(x=>x.cover!==id); lsSet('icy_dados',S.d); enfileirar('apagarCover',{id}); fecharSheet(); render(); toast('Cover apagado'); }
@@ -1265,6 +1328,8 @@ document.addEventListener('click', e => {
     case 'irPagUrban': S.mesPag=el.dataset.x; render(); pagUrban(); break;
     case 'irMesPag': S.mesPag=el.dataset.x; render(); window.scrollTo({top:0,behavior:'smooth'}); break;
     case 'pagUrban': pagUrban(); break;
+    case 'novaDespesa': formDespesa(); break;
+    case 'verDespesa': verDespesa(Number(el.dataset.i)); break;
     case 'verPag': verPag(id); break;
     case 'waLembrete': { const al=aluno(id); const s=estadoPagamento(id,S.mesPag);
       wa(al.contactoEnc||al.contacto,`Olá${al.encarregado?' '+al.encarregado.split(' ')[0]:''}! 💜 Aqui é a ICY Academy.\nLembramos que o pagamento de ${MESES[Number(S.mesPag.slice(5))-1]} ${al.encarregado?'de '+(al.nomeReal||al.nome).split(' ')[0]+' ':''}(${eur(s.esperado-s.pago)}) ainda está por fazer. Pode ser por MB Way ou em mão na aula.\nObrigada! 🐧`); break; }
@@ -1292,7 +1357,7 @@ function demoDados(){
     turmas:[{id:'T001',nome:'MAKNAE',estilo:'K-pop',local:'São Brás de Alportel · Sede Urban Xpression',dia:'Sábado',inicio:'10:30',fim:'12:00',professor:'isalomemorais@gmail.com',mensalidade:40,precoAula:15,ativa:true,idades:'Menos de 18'},
             {id:'T002',nome:'UNNIE',estilo:'K-pop',local:'São Brás de Alportel · Sede Urban Xpression',dia:'Sábado',inicio:'12:00',fim:'13:30',professor:'isalomemorais@gmail.com',mensalidade:40,precoAula:15,ativa:true,idades:'18 ou mais'}],
     alunos,inscricoes,presencas,calendario:(()=>{const out=[];[addMes(m,-2),addMes(m,-1),m].forEach(mm=>{const d=parse(mm+'-01');while(d.getMonth()===parse(mm+'-01').getMonth()){if(d.getDay()===6)['T001','T002'].forEach(t=>out.push({data:iso(d),turma:t,tipo:'Normal'}));d.setDate(d.getDate()+1)}});return out})(),
-    espaco:{precoHora:15,desde:addMes(m,-2)},pagEspaco:[{mes:addMes(m,-2),valor:180,metodo:'Transferência',data:addMes(m,-1)+'-01',notas:'',por:'Salomé Morais'}],
+    espaco:{precoHora:15,desde:addMes(m,-2)},despesas:[{data:m+'-05',desc:'Pagamento à professora (exemplo)',cat:'Professora',valor:200,notas:''},{data:m+'-12',desc:'Colunas de som',cat:'Material',valor:18.5,notas:''}],pagEspaco:[{mes:addMes(m,-2),valor:180,metodo:'Transferência',data:addMes(m,-1)+'-01',notas:'',por:'Salomé Morais'}],
     covers:[{id:'C001',musica:'Girls Never Die',grupo:'tripleS',membros:24,turma:'T001',estado:'Em ensaio',practice:'https://www.youtube.com/results?search_query=tripleS+Girls+Never+Die+dance+practice',espelhado:'https://www.youtube.com/results?search_query=tripleS+Girls+Never+Die+dance+practice+mirrored',outros:'',notas:'Coreografia adaptada ao número de alunos.'},
             {id:'C002',musica:"Moonwalkin'",grupo:'LNGSHOT',membros:4,turma:'T002',estado:'Em ensaio',practice:'https://www.youtube.com/results?search_query=LNGSHOT+Moonwalkin+dance+practice',espelhado:'https://www.youtube.com/results?search_query=LNGSHOT+Moonwalkin+dance+practice+mirrored',outros:'',notas:''},
             {id:'C003',musica:'BURNING UP',grupo:'MEOVV',membros:5,turma:'T002',estado:'Em ensaio',practice:'https://www.youtube.com/watch?v=pI5rP1sl5UU',espelhado:'https://www.youtube.com/results?search_query=MEOVV+Burning+Up+dance+practice+mirrored',outros:'https://www.youtube.com/watch?v=3Io-WIiMKpA',notas:''},
