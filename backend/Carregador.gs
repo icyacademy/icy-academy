@@ -75,7 +75,8 @@ function lerCopia_() {
  * (o código descarregado não é analisado na altura da autorização).
  */
 function permissoes_() {
-  SpreadsheetApp.getActive(); DriveApp.getRootFolder(); MailApp.getRemainingDailyQuota();
-  UrlFetchApp.fetch(''); ScriptApp.getOAuthToken(); ScriptApp.getProjectTriggers(); LockService.getScriptLock();
+  SpreadsheetApp.getActive(); DriveApp.createFolder(''); DriveApp.getRootFolder().createFile('', '');
+  MailApp.sendEmail('', '', ''); UrlFetchApp.fetch(''); ScriptApp.getOAuthToken(); ScriptApp.getProjectTriggers();
+  ScriptApp.newTrigger('').timeBased(); LockService.getScriptLock(); CacheService.getScriptCache();
   ContentService.createTextOutput(''); Session.getEffectiveUser(); PropertiesService.getScriptProperties();
 }
