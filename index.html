@@ -283,6 +283,25 @@ label.lb{display:block;font-size:13px;color:var(--txt2);margin:12px 2px 6px}
 .spin{width:28px;height:28px;border:3px solid #26266e;border-top-color:var(--lilas);border-radius:50%;animation:rot 1s linear infinite;margin:40px auto}
 @keyframes rot{to{transform:rotate(360deg)}}
 .demo{background:#2a1a50;color:var(--lilas);font-size:12px;text-align:center;padding:4px}
+.home{position:relative}
+.sino{position:absolute;top:calc(var(--safe-t) + 14px);right:16px;width:46px;height:46px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--txt);display:grid;place-items:center;cursor:pointer;z-index:2;padding:0}
+.sino:active{transform:scale(.94)}
+.sino.tem{border-color:var(--peri);color:var(--lilas)}
+.sino b{position:absolute;top:-4px;right:-4px;min-width:21px;height:21px;padding:0 5px;border-radius:99px;background:var(--neon);color:var(--neon-txt);font-size:12px;line-height:21px;text-align:center;font-weight:700;box-shadow:0 0 0 3px var(--bg)}
+.nv{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;cursor:pointer}
+.nv.novo{border-color:var(--peri)}
+.nv-top{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--txt3);margin-bottom:8px}
+.nv-top b{color:var(--lilas);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nv-top span:last-child{margin-left:auto;flex:none}
+.nv-pt{width:8px;height:8px;border-radius:50%;background:var(--neon);flex:none}
+.nv-c{display:flex;gap:12px}
+.nv-t{flex:1;min-width:0;font-size:15px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.nv-c img{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--card2)}
+.nv-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.nv-g{display:block;width:100%;max-height:46vh;object-fit:contain;border-radius:16px;margin-top:12px;background:var(--bg)}
+.nv-ct{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.nv-ct a{color:var(--lilas);text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+.nv-ct .row{margin-top:10px}
 </style>
 </head>
 <body>
@@ -306,7 +325,8 @@ const S = {
   token: ls('icy_token'), eu: lsj('icy_eu'), d: normAlunos(lsj('icy_dados')),
   view: 'home', dia: hoje(), aulaSel: null, filtroAl: 'todos', busca: '',
   mesCal: hoje().slice(0,7), calDraft: null, calDirty: false, mesPag: hoje().slice(0,7), pagTab: ls('icy_pagTab')||'alunas',
-  fila: lsj('icy_fila') || [], aSincronizar: false, fotos: lsj('icy_fotos') || {}, offline: ls('icy_offline')==='1'
+  fila: lsj('icy_fila') || [], aSincronizar: false, fotos: lsj('icy_fotos') || {}, offline: ls('icy_offline')==='1',
+  nov: lsj('icy_nov'), novTab: 'tudo', novCorte: ''
 };
 
 /* ---------- utilidades ---------- */
@@ -366,6 +386,7 @@ const IC = {
   semfoto:'<path d="M3 3l18 18"/><path d="M9.5 5h5l2 2H19a2 2 0 0 1 2 2v8.5M17 19H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1"/><circle cx="12" cy="13" r="3"/>',
   copiar:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  sino:'<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.2 7 2.2 7H3.8S6 15 6 9.5z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'
 };
 function ic(n,sz=20,fill=false){return `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`}
@@ -387,7 +408,7 @@ async function carregar(silencioso){
     const j = await api('dados');
     S.d = normAlunos(j); S.eu = j.eu; lsSet('icy_dados', S.d); lsSet('icy_eu', j.eu);
     aplicarFilaLocal();
-    render(); carregarFotos();
+    render(); carregarFotos(); carregarNovidades();
   }catch(e){ if(eRede(e)) sugerirOffline(); else if(!silencioso) toast(e.message); }
 }
 function eRede(e){return /rede|fetch|Failed|Load|network|NetworkError|Internet/i.test(String(e&&e.message||e))}
@@ -524,6 +545,7 @@ function vistaHome(){
   const porPagar=gestao()?ativos.filter(a=>{const s=estadoPagamento(a.id,m);return s.cls==='bad'||s.cls==='warn'}).length:0;
   const tile=(v,icn,nm,sb,larga)=>`<button class="tile${larga?' larga':''}" data-a="go" data-v="${v}"><span class="ico">${ic(icn,24)}</span><span><div class="nm">${nm}</div><div class="sb">${sb}</div></span></button>`;
   let h=`<div class="home">
+    ${sino()}
     <div class="logo"><img src="${LOGO}" alt="ICY Academy"></div>
     <p class="ola">${ola}${nome?', '+esc(nome):''}</p>
     <p class="data">${diaPT(d)}</p>`;
@@ -996,8 +1018,8 @@ function msgEvento(e){
   if(/^https?:/.test(e.link||'')) t+=`\n${e.link}\n`;
   return t+'\n🐧';
 }
-function formEvento(id){
-  const e=id?(S.d.eventos||[]).find(x=>x.id===id):{estado:'A considerar',tipo:'Concurso'};
+function formEvento(id,pre){
+  const e=id?(S.d.eventos||[]).find(x=>x.id===id):{estado:'A considerar',tipo:'Concurso',...(pre||{})};
   const tsSel=String(e.turmas||'').split(',').map(x=>x.trim());
   const cvSel=String(e.covers||'').split(',').map(x=>x.trim());
   const ts=(S.d.turmas||[]).filter(t=>t.ativa), cvs=(S.d.covers||[]).filter(c=>c.estado!=='Concluído'||cvSel.includes(c.musica));
@@ -1024,6 +1046,95 @@ function formEvento(id){
     S.d.eventos=(S.d.eventos||[]).filter(x=>x.id!==novo.id).concat([novo]);lsSet('icy_dados',S.d);fecharSheet();render();toast('Evento guardado')
   };
 }
+
+/* ---------- NOVIDADES (Instagram) ---------- */
+let novPedido=0;
+async function carregarNovidades(forcar){
+  if(S.offline||(!forcar&&Date.now()-novPedido<900000)) return;
+  novPedido=Date.now();
+  try{ S.nov=await api('novidades',{forcar:!!forcar}); lsSet('icy_nov',S.nov); if(S.view==='home'||S.view==='novidades') render(); }
+  catch(e){ novPedido=0; if(forcar) toast(eRede(e)?'Sem ligação':e.message); }
+}
+function novVisto(){return ls('icy_nov_visto')||new Date(Date.now()-7*86400000).toISOString()}
+function novPorVer(){const v=novVisto();const n=S.nov||{};return (n.itens||[]).filter(x=>x.data>v).length}
+function sino(){const n=novPorVer();return `<button class="sino${n?' tem':''}" data-a="novidades" aria-label="Novidades${n?', '+n+' por ver':''}">${ic('sino',23)}${n?`<b>${n>99?'99+':n}</b>`:''}</button>`}
+function novEtiquetas(t){
+  const out=[]; const fechado=/(inscri[çc][õo]es|candidaturas)[^.!?\n]{0,60}(encerrad|fechad|terminad|esgotad)|(encerrad|fechad|esgotad)[ao]s?[^.!?\n]{0,30}(inscri[çc]|candidat)/i.test(t);
+  if(fechado) out.push(['Inscrições encerradas','bad']);
+  else if(/inscri[çc][õãa]|inscrev|candidatur|registrations?\b|sign ?up/i.test(t)) out.push(['Inscrições','ok']);
+  if(/audi[çc][õãa]|audition|casting/i.test(t)) out.push(['Audição','ok']);
+  if(/concurso|competi[çct]|campeonato|championship|contest|batalha|battle/i.test(t)) out.push(['Concurso','rep']);
+  if(/workshop|masterclass|aula aberta/i.test(t)) out.push(['Workshop','rep']);
+  if(!fechado&&/prazo|deadline|[úu]ltim[oa]s? (dias?|vagas|oportunidade)|faltam \d+ dias|at[ée] (ao )?dia \d/i.test(t)) out.push(['Prazo','warn']);
+  if(/festival|conven[çc]|encontro|meet ?up|espet[áa]culo|concerto|showcase/i.test(t)) out.push(['Evento','']);
+  return out;
+}
+function novQuando(iso_){const h=(Date.now()-new Date(iso_))/3600000;if(h<1)return 'agora';if(h<24)return 'há '+Math.floor(h)+' h';const d=Math.floor(h/24);return d===1?'ontem':d<7?'há '+d+' dias':new Date(iso_).toLocaleDateString('pt-PT',{day:'numeric',month:'short'})}
+function igLink(c){return 'https://www.instagram.com/'+encodeURIComponent(c)+'/'}
+function httpsOu(u){return /^https:\/\//.test(u||'')?u:''}
+function cardNov(x){
+  const et=novEtiquetas(x.texto), novo=x.data>S.novCorte;
+  return `<div class="nv${novo?' novo':''}" data-a="verNov" data-id="${esc(x.id)}"><div class="nv-top">${novo?'<span class="nv-pt"></span>':''}<b>@${esc(x.conta)}</b><span>${novQuando(x.data)}</span></div>
+    <div class="nv-c"><div class="nv-t">${esc(x.texto||'Publicação sem texto')}</div>${httpsOu(x.img)?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</div>
+    ${et.length?`<div class="nv-b">${et.map(e=>`<span class="badge ${e[1]}">${e[0]}</span>`).join('')}</div>`:''}</div>`;
+}
+const NOV_AVISO={sem_chave:'Falta ligar o Instagram: ainda não há chave de acesso no script.',chave:'A ligação ao Instagram expirou. É preciso gerar uma chave nova na Meta.',sem_pagina:'A chave não dá acesso à página ICY Academy ligada ao Instagram.',rede:'A Meta não respondeu. A app volta a tentar mais tarde.',erro:'Não foi possível ler o Instagram. A app volta a tentar mais tarde.'};
+VISTAS.novidades = () => {
+  const n=S.nov||{itens:[],contas:[]}, its=n.itens||[], cts=n.contas||[];
+  const sug=cts.filter(c=>c.estado==='Sugerida'), seg=cts.filter(c=>c.estado==='Seguir').sort((a,b)=>a.conta.localeCompare(b.conta));
+  const imp=its.filter(x=>novEtiquetas(x.texto).some(e=>['ok','rep','warn'].includes(e[1])));
+  const chip=(k,t)=>`<button class="chip${S.novTab===k?' on':''}" data-a="novTab" data-f="${k}">${t}</button>`;
+  let h=`<div class="row"><h2 class="sec" style="flex:1">Novidades</h2><button class="btn sm" data-a="novAtualizar">Atualizar</button></div>
+  <div class="chips" style="flex-wrap:wrap">${chip('tudo','Tudo')}${chip('imp','Oportunidades'+(imp.length?' · '+imp.length:''))}${chip('sug','Descobertas'+(sug.length?' · '+sug.length:''))}${chip('contas','Contas')}</div>`;
+  if(!S.nov) return h+'<div class="spin"></div>';
+  if(NOV_AVISO[n.estado]) h+=`<div class="atencao" style="cursor:default;margin:0 0 12px">${NOV_AVISO[n.estado]}</div>`;
+  if(S.novTab==='sug'){
+    h+=`<p class="small muted" style="margin:0 4px 12px">Contas de dança, K-pop e anime que foram mencionadas por quem já seguem.</p>`;
+    return h+(sug.length?`<div class="list">${sug.map(c=>`<div class="nv-ct"><a href="${igLink(c.conta)}" target="_blank" rel="noopener">@${esc(c.conta)}</a><div class="small">${esc(c.nome)}</div>${c.desc?`<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(c.desc)}</div>`:''}<div class="small muted" style="margin-top:4px">Mencionada por ${esc(c.por.split(', ').map(x=>'@'+x).join(', '))}</div>
+      <div class="row"><button class="btn pri sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Seguir">Seguir na app</button><button class="btn sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Ignorar">Ignorar</button></div></div>`).join('')}</div>`:`<div class="card empty"><div class="gotico">Nada por descobrir</div><p>Quando aparecer uma conta nova, fica aqui para decidirem.</p></div>`);
+  }
+  if(S.novTab==='contas'){
+    h+=`<form id="fnc" class="row" style="margin-bottom:14px"><input class="in" name="conta" placeholder="@conta ou link do Instagram" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><button class="btn pri">Juntar</button></form>`;
+    return h+`<div class="list">${seg.map(c=>`<div class="nv-ct"><a href="${igLink(c.conta)}" target="_blank" rel="noopener">@${esc(c.conta)}</a>${c.nome?`<div class="small muted">${esc(c.nome)}</div>`:''}${c.leitura==='Não disponível'?'<div class="small" style="color:var(--just);margin-top:4px">Sem leitura automática. Toquem no nome para ver no Instagram.</div>':''}
+      <div class="row wrap"><button class="chip${c.temas?' on':''}" style="padding:6px 12px;font-size:13px" data-a="novTemas" data-id="${esc(c.conta)}">Só dança, K-pop e anime</button><button class="btn sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Ignorar">Deixar de seguir</button></div></div>`).join('')}</div>`;
+  }
+  const l=S.novTab==='imp'?imp:its;
+  h+=l.length?`<div class="list">${l.map(cardNov).join('')}</div>`:`<div class="card empty"><div class="gotico">Sem novidades</div><p>${S.novTab==='imp'?'Nenhuma inscrição, audição ou concurso nas últimas publicações.':'As publicações das contas que seguem aparecem aqui.'}</p></div>`;
+  if(n.atualizado) h+=`<p class="small muted" style="text-align:center;margin-top:16px">Atualizado ${novQuando(new Date(n.atualizado).toISOString())}</p>`;
+  return h;
+};
+function verNov(id){
+  const x=((S.nov||{}).itens||[]).find(i=>i.id===id); if(!x) return;
+  const et=novEtiquetas(x.texto);
+  abrirSheet(`<h4 style="overflow-wrap:anywhere;padding-right:40px">@${esc(x.conta)}</h4><div class="muted small">${diaPT(iso(new Date(x.data)))}</div>
+    ${et.length?`<div class="nv-b">${et.map(e=>`<span class="badge ${e[1]}">${e[0]}</span>`).join('')}</div>`:''}
+    ${httpsOu(x.img)?`<img class="nv-g" src="${esc(x.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
+    <div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;font-size:15px">${esc(x.texto)}</div>
+    <div class="list" style="margin-top:16px"><button class="btn pri full" data-a="novEvento2" data-id="${esc(id)}">Guardar em Eventos</button>
+    ${httpsOu(x.link)?`<a class="btn full" href="${esc(x.link)}" target="_blank" rel="noopener">Abrir no Instagram</a>`:''}</div>`);
+}
+/* Data do evento: só se houver uma única data futura no texto; a pessoa confirma no formulário. */
+function novDataEvento(t){
+  const h=hoje(), y=Number(h.slice(0,4)), ds=new Set(); let m;
+  const junta=(d,mes,a)=>{ if(d<1||d>31||mes<1||mes>12) return; let s=(a||y)+'-'+pad(mes)+'-'+pad(d); if(!a&&s<h) s=(y+1)+'-'+pad(mes)+'-'+pad(d); if(s>=h&&iso(parse(s))===s) ds.add(s); };
+  const r1=/\b(\d{1,2})[\/.](\d{1,2})[\/.](20\d\d)\b/g; while((m=r1.exec(t))) junta(+m[1],+m[2],+m[3]);
+  const r2=new RegExp('\\b(\\d{1,2})\\s+(?:de\\s+)?('+MESES.join('|')+')(?:\\s+(?:de\\s+)?(20\\d\\d))?','gi'); while((m=r2.exec(t))) junta(+m[1],MESES.indexOf(m[2].toLowerCase())+1,m[3]?+m[3]:0);
+  return ds.size===1?[...ds][0]:'';
+}
+function novParaEvento(id){
+  const x=((S.nov||{}).itens||[]).find(i=>i.id===id); if(!x) return;
+  const linha=(x.texto.split('\n').map(l=>l.replace(/[^\p{L}\p{N}\s.,:!?'’()&·-]/gu,'').trim()).find(l=>l.length>3)||'Evento de @'+x.conta).slice(0,80);
+  const t=x.texto, tipo=/concurso|competi|campeonato|championship|contest|batalha|battle/i.test(t)?'Concurso':/workshop|masterclass/i.test(t)?'Workshop':/festival|conven/i.test(t)?'Festival':/espet[áa]culo/i.test(t)?'Espetáculo':'Outro';
+  const data=novDataEvento(t);
+  formEvento(null,{nome:linha,tipo,data,link:x.link,notas:'Visto no Instagram de @'+x.conta});
+  toast(data?'Confirmem o nome e a data':'Confirmem o nome e acrescentem a data');
+}
+async function novMudarConta(conta,estado,temas){
+  if(S.offline){ toast('Só dá para mudar contas com ligação'); return false; }
+  try{ await api('contaInstagram',{conta,estado,temas}); return true; }catch(e){ toast(eRede(e)?'Sem ligação':e.message); return false; }
+}
+document.addEventListener('submit',async e=>{ if(e.target.id!=='fnc') return; e.preventDefault(); const v=e.target.conta.value.trim(); if(!v) return; const b=e.target.querySelector('button'); b.disabled=true; b.textContent='A ver…';
+  if(await novMudarConta(v,'Seguir')){ toast('Conta adicionada'); await carregarNovidades(true); } if(b.isConnected){ b.disabled=false; b.textContent='Juntar'; } });
 
 /* ---------- PAGAMENTOS ---------- */
 function esperadoMes(aid,m){
@@ -1273,6 +1384,13 @@ document.addEventListener('click', e => {
   switch(a){
     case 'go': S.view=el.dataset.v; if(S.view==='hoje'){S.dia=hoje();S.aulaSel=el.dataset.t||null;} fecharSheet(); render(); window.scrollTo(0,0); break;
     case 'menu': menu(); break;
+    case 'novidades': S.novCorte=novVisto(); S.novTab='tudo'; S.view='novidades'; lsSet('icy_nov_visto',new Date().toISOString()); render(); window.scrollTo(0,0); carregarNovidades(); break;
+    case 'novTab': S.novTab=el.dataset.f; render(); break;
+    case 'novAtualizar': el.disabled=true; el.textContent='A ver…'; carregarNovidades(true).then(()=>render()); break;
+    case 'verNov': verNov(id); break;
+    case 'novEvento2': novParaEvento(id); break;
+    case 'novConta': { const est=el.dataset.f; el.disabled=true; novMudarConta(id,est).then(ok=>{ if(!ok){el.disabled=false;return} S.nov.contas=est==='Ignorar'?S.nov.contas.filter(c=>c.conta!==id):S.nov.contas.map(c=>c.conta===id?{...c,estado:est}:c); if(est==='Ignorar') S.nov.itens=S.nov.itens.filter(x=>x.conta!==id); lsSet('icy_nov',S.nov); render(); if(est==='Seguir') carregarNovidades(true); }); break; }
+    case 'novTemas': { const c=S.nov.contas.find(x=>x.conta===id); if(!c) break; novMudarConta(id,'Seguir',!c.temas).then(ok=>{ if(!ok) return; c.temas=!c.temas; lsSet('icy_nov',S.nov); render(); carregarNovidades(true); }); break; }
     case 'sair': fecharSheet(); sair(); break;
     case 'atualizar': fecharSheet(); toast('A atualizar…'); S.fotos={}; lsSet('icy_fotos',S.fotos); carregar(); break;
     case 'dia': S.dia=addDias(S.dia,Number(el.dataset.n)); S.aulaSel=null; render(); break;
@@ -1373,6 +1491,11 @@ async function demoApi(acao,d){
   if(!DEMO_DB) DEMO_DB=demoDados();
   if(acao==='login') return {ok:true,token:'demo',nome:'Rute Cristo',perfil:'Gestão',email:'rrutexavierr@gmail.com'};
   if(acao==='dados') return S.d&&S.d.alunos?S.d:normAlunos(JSON.parse(JSON.stringify(DEMO_DB)));
+  if(acao==='novidades'){ const t=n=>new Date(Date.now()-n*3600000).toISOString(); return {ok:true,estado:'ok',atualizado:Date.now(),
+    itens:[{id:'1',conta:'concurso.exemplo',data:t(3),texto:'✨ Inscrições abertas para o Concurso de Covers (exemplo)!\n\nO evento é a 18 de abril de 2027, em Faro. Grupos de 3 a 12 pessoas. Últimos dias para enviar o vídeo de candidatura.',img:location.origin.startsWith('https')?location.origin+'/icons/icon-512.png':'',link:'https://www.instagram.com/'},
+      {id:'2',conta:'escola.exemplo',data:t(30),texto:'Workshop de K-pop este sábado (exemplo). Vagas limitadas.',img:'',link:'https://www.instagram.com/'},
+      {id:'3',conta:'festival.exemplo',data:t(300),texto:'As inscrições para as performances estão oficialmente encerradas (exemplo).',img:'',link:'https://www.instagram.com/'}],
+    contas:[{conta:'concurso.exemplo',nome:'Concurso (exemplo)',estado:'Seguir',temas:false,por:'',leitura:'OK',desc:''},{conta:'escola.exemplo',nome:'Escola (exemplo)',estado:'Seguir',temas:true,por:'',leitura:'Não disponível',desc:''},{conta:'novo.festival.exemplo',nome:'Festival novo (exemplo)',estado:'Sugerida',temas:false,por:'concurso.exemplo',leitura:'OK',desc:'Festival de dança e K-pop em Portugal'}]}; }
   if(acao==='guardarAluno') return {ok:true,id:d.aluno.id||'A'+String(S.d.alunos.length+1).padStart(3,'0')};
   if(acao==='guardarEvento') return {ok:true,id:d.evento.id||'E'+String((S.d.eventos||[]).length+1).padStart(3,'0')};
   if(acao==='guardarCover') return {ok:true,id:d.cover.id||'C'+String((S.d.covers||[]).length+1).padStart(3,'0')};

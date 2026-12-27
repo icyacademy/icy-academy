@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v17 · despesas na app'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v18 · novidades do Instagram'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -61,7 +61,7 @@ function doPost(e) {
     if (acao === 'login') return json_(login_(req));
     const user = verificarToken_(req.token);
     const lock = LockService.getScriptLock();
-    const escreve = acao !== 'dados' && acao !== 'fotos';
+    const escreve = acao !== 'dados' && acao !== 'fotos' && acao !== 'novidades'; // as novidades gerem o próprio bloqueio
     if (escreve) lock.waitLock(20000);
     try {
       switch (acao) {
@@ -81,6 +81,8 @@ function doPost(e) {
         case 'apagarPagEspaco': return json_(apagarPagEspaco_(user, req));
         case 'apagarEvento': return json_(apagarPorId_('Eventos', req.id));
         case 'apagarCover': return json_(apagarCover_(user, req));
+        case 'novidades': return json_(novidades_(user, req));
+        case 'contaInstagram': return json_(contaInstagram_(user, req));
         default: throw new Error('Ação desconhecida');
       }
     } finally {
@@ -929,4 +931,210 @@ function htmlRelatorio_(D, mes, logo, teste) {
     </table>
     <p style="margin:14px 0 0;font-size:13px">O relatório completo segue em PDF, em anexo. <a href="{{URL}}" style="color:${ROXO}">Ver no Google Drive</a></p></div></div>`;
   return { html: o, email: email, titulo: titulo };
+}
+
+/* =====================================================================
+ * NOVIDADES (Instagram, API oficial da Meta: "Business Discovery")
+ * Lê publicações públicas de outras contas profissionais. Nunca publica nada.
+ * A chave de acesso fica só nas propriedades do script (META_TOKEN), nunca aqui nem na folha.
+ * Atualiza quando alguém abre a app e já passaram NOV_HORAS desde a última vez.
+ * ===================================================================== */
+
+const META = 'https://graph.facebook.com/v27.0/';
+const NOV_HORAS = 8;
+const NOV_DIAS = 60;
+const NOV_PROPRIA = 'icyacademy.danceclass';
+const NOV_CONTAS = ['kpopcoversportugal', 'worldofdanceportugal', 'alldanceportugal', 'hiphopuniteportugal', 'tpdance2025',
+  'asian_pop_culture_', 'embaixada_da_coreia', 'kzonept', 'attention.kpopzine', 'inki.kstore', 'kaddictionshop', 'urbanxpression1',
+  'estudio.funun.al_gharb', 'liga_de_alges', 'iberanimeoficial', 'weebfest.meet', 'con._nect', 'fnacportugal'];
+const NOV_TEMA = /k-?pop|corean|coreia|korea|anime|mang[aá]|cosplay|dan[çc]a|dance|hip.?hop|coreogra|choreo/i;
+const NOV_ORG = /concurso|competi|championship|campeonato|festival|evento|event|conven|escola|school|academ|est[uú]dio|studio|associa|loja|store|shop|oficial|official|comunidade|community|federa|teatro|audi[çc]/i;
+const NOV_PT = /portugal|portugu|lisbo|porto\b|algarve|faro\b|braga|coimbra|aveiro|leiria|set[uú]bal|loul[eé]|portim|\.pt\b|🇵🇹/i;
+
+function novFolha_(nome, cab) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(nome);
+  if (!sh) {
+    sh = ss.insertSheet(nome);
+    sh.getRange(1, 1, sh.getMaxRows(), cab.length).setNumberFormat('@'); // texto: legendas nunca viram fórmulas
+    sh.getRange(1, 1, 1, cab.length).setValues([cab]).setBackground('#4A47C4').setFontColor('#FFFFFF').setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+const NOV_CAB_CONTAS = ['Conta', 'Nome', 'Estado', 'Só temas', 'Mencionada por', 'Leitura', 'Descrição'];
+const NOV_CAB_POSTS = ['ID', 'Conta', 'Data', 'Texto', 'Imagem', 'Link'];
+function novContas_() {
+  const existe = SpreadsheetApp.getActive().getSheetByName('Contas Instagram');
+  const sh = novFolha_('Contas Instagram', NOV_CAB_CONTAS);
+  if (!existe) {
+    sh.getRange(2, 1, NOV_CONTAS.length, NOV_CAB_CONTAS.length)
+      .setValues(NOV_CONTAS.map(c => [c, '', 'Seguir', c === 'fnacportugal' ? 'Sim' : 'Não', '', '', '']));
+  }
+  return sh;
+}
+function novConta_(v) {
+  const t = String(v || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').split(/[/?#\s]/)[0].toLowerCase();
+  return /^[a-z0-9._]{2,30}$/.test(t) ? t : '';
+}
+
+/** Pedidos à Meta. A chave vai no cabeçalho, para nunca aparecer em endereços nem em mensagens de erro. */
+function metaPedido_(caminho, chave) {
+  return { url: META + caminho, headers: { Authorization: 'Bearer ' + chave }, muteHttpExceptions: true };
+}
+function metaLer_(r) { try { return JSON.parse(r.getContentText('UTF-8')); } catch (e) { return { error: { message: 'Resposta inválida da Meta' } }; } }
+function metaGet_(caminho, chave) {
+  try { return metaLer_(UrlFetchApp.fetchAll([metaPedido_(caminho, chave)])[0]); } catch (e) { return { error: { message: 'Sem ligação à Meta', code: -1 } }; }
+}
+function descobrir_(ig, conta, campos) {
+  return ig + '?fields=' + encodeURIComponent('business_discovery.username(' + conta + '){' + campos + '}');
+}
+/** Troca a chave colada em META_TOKEN pela chave da página (a que dura mais) e descobre a conta da ICY. */
+function metaLigacao_() {
+  const p = PropertiesService.getScriptProperties();
+  const colada = String(p.getProperty('META_TOKEN') || '').trim();
+  if (!colada) return { erro: 'sem_chave' };
+  const marca = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, colada));
+  if (p.getProperty('META_MARCA') === marca && p.getProperty('META_IG')) {
+    return { ig: p.getProperty('META_IG'), chave: p.getProperty('META_PAGINA') || colada };
+  }
+  const j = metaGet_('me/accounts?fields=' + encodeURIComponent('access_token,instagram_business_account'), colada);
+  if (j.error) return { erro: j.error.code === -1 ? 'rede' : 'chave' };
+  const pag = (j.data || []).find(x => x.instagram_business_account);
+  if (!pag) return { erro: 'sem_pagina' };
+  const ig = pag.instagram_business_account.id;
+  const teste = pag.access_token ? metaGet_(descobrir_(ig, 'worldofdanceportugal', 'username'), pag.access_token) : { error: {} };
+  const props = { META_MARCA: marca, META_IG: ig };
+  if (teste.error) p.deleteProperty('META_PAGINA'); else props.META_PAGINA = pag.access_token;
+  p.setProperties(props);
+  return { ig, chave: teste.error ? colada : pag.access_token };
+}
+
+function novidades_(user, req) {
+  const p = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  const ultima = Number(p.getProperty('NOV_ULTIMA') || 0), idade = Date.now() - ultima;
+  const nova = p.getProperty('META_TOKEN') && p.getProperty('NOV_ESTADO') !== 'ok';
+  if ((idade > NOV_HORAS * 3600000 || (req.forcar && idade > 60000) || (nova && idade > 60000)) && !cache.get('nov_a_correr')) {
+    cache.put('nov_a_correr', '1', 180);
+    try {
+      p.setProperty('NOV_ESTADO', atualizarNovidades_());
+      p.setProperty('NOV_ULTIMA', String(Date.now()));
+    } finally { cache.remove('nov_a_correr'); }
+  }
+  return novEstado_();
+}
+function novEstado_() {
+  const p = PropertiesService.getScriptProperties();
+  const contas = lerSeExistir_('Contas Instagram').filter(c => c['Conta'] && c['Estado'] !== 'Ignorar').map(c => ({
+    conta: String(c['Conta']), nome: String(c['Nome'] || ''), estado: c['Estado'], temas: c['Só temas'] === 'Sim',
+    por: String(c['Mencionada por'] || ''), leitura: String(c['Leitura'] || ''), desc: String(c['Descrição'] || '').slice(0, 300)
+  }));
+  const seguidas = new Set(contas.filter(c => c.estado === 'Seguir').map(c => c.conta));
+  const itens = lerSeExistir_('Novidades').filter(r => seguidas.has(String(r['Conta']))).map(r => ({
+    id: String(r['ID']), conta: String(r['Conta']), data: String(r['Data']), texto: String(r['Texto'] || ''), img: String(r['Imagem'] || ''), link: String(r['Link'] || '')
+  }));
+  return { ok: true, itens, contas, atualizado: Number(p.getProperty('NOV_ULTIMA') || 0), estado: p.getProperty('NOV_ESTADO') || 'sem_chave' };
+}
+
+function atualizarNovidades_() {
+  const lig = metaLigacao_();
+  const lock = LockService.getScriptLock();
+  let contas;
+  lock.waitLock(20000);
+  try { contas = tabela_(novContas_()).linhas; } finally { lock.releaseLock(); }
+  if (lig.erro) return lig.erro;
+
+  const seguir = contas.filter(c => c['Estado'] === 'Seguir').map(c => ({ conta: novConta_(c['Conta']), temas: c['Só temas'] === 'Sim' })).filter(c => c.conta);
+  let resp;
+  try {
+    resp = UrlFetchApp.fetchAll(seguir.map(c => metaPedido_(descobrir_(lig.ig, c.conta, 'username,name,media.limit(12){id,caption,media_type,media_url,thumbnail_url,permalink,timestamp}'), lig.chave))).map(metaLer_);
+  } catch (e) { return 'rede'; }
+  // 190 = chave expirada ou retirada
+  if (resp.some(j => j.error && j.error.code === 190)) { PropertiesService.getScriptProperties().deleteProperty('META_MARCA'); return 'chave'; }
+  if (!resp.some(j => j.business_discovery)) return 'erro';
+
+  const desde = Date.now() - NOV_DIAS * 86400000;
+  const posts = [], leitura = {}, nomes = {}, mencoes = {}, falhou = new Set();
+  resp.forEach((j, i) => {
+    const c = seguir[i], bd = j.business_discovery;
+    if (!bd) { falhou.add(c.conta); leitura[c.conta] = j.error && j.error.error_subcode === 2207013 ? 'Não disponível' : 'Falhou'; return; }
+    leitura[c.conta] = 'OK'; nomes[c.conta] = bd.name || '';
+    ((bd.media && bd.media.data) || []).forEach(m => {
+      const txt = String(m.caption || ''), t = novTempo_(m.timestamp);
+      if (!(t >= desde) || (c.temas && !NOV_TEMA.test(txt))) return;
+      posts.push([m.id, c.conta, new Date(t).toISOString(), txt.slice(0, 3000), m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '', m.permalink || '']);
+      (txt.match(/@[a-z0-9._]{3,30}/gi) || []).forEach(x => {
+        const k = novConta_(x.replace(/\.+$/, ''));
+        if (k) (mencoes[k] = mencoes[k] || new Set()).add(c.conta);
+      });
+    });
+  });
+  const sugestoes = sugerirContas_(lig, mencoes, new Set(contas.map(c => novConta_(c['Conta']))));
+
+  lock.waitLock(20000);
+  try {
+    const sh = novFolha_('Novidades', NOV_CAB_POSTS);
+    const antigas = tabela_(sh).linhas.filter(r => falhou.has(String(r['Conta'])) && novTempo_(r['Data']) >= desde).map(r => NOV_CAB_POSTS.map(h => String(r[h] || '')));
+    const linhas = posts.concat(antigas).sort((a, b) => b[2].localeCompare(a[2])).slice(0, 150);
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, NOV_CAB_POSTS.length).clearContent();
+    if (linhas.length) sh.getRange(2, 1, linhas.length, NOV_CAB_POSTS.length).setNumberFormat('@').setValues(linhas);
+
+    const sc = novContas_(), t = tabela_(sc);
+    t.linhas.forEach((r, i) => {
+      const k = novConta_(r['Conta']);
+      if (leitura[k] && (r['Leitura'] !== leitura[k] || (nomes[k] && r['Nome'] !== nomes[k]))) escreverLinha_(sc, t, i + 2, { 'Leitura': leitura[k], 'Nome': nomes[k] || r['Nome'] });
+    });
+    const ja = new Set(t.linhas.map(r => novConta_(r['Conta'])));
+    const novas = sugestoes.filter(x => !ja.has(x[0]));
+    if (novas.length) sc.getRange(sc.getLastRow() + 1, 1, novas.length, NOV_CAB_CONTAS.length).setNumberFormat('@').setValues(novas);
+  } finally { lock.releaseLock(); }
+  return 'ok';
+}
+// A Meta escreve o fuso como +0000; o formato normal é +00:00
+function novTempo_(v) { return Date.parse(String(v || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); }
+
+/** Contas novas: vê quem é mencionado pelas contas seguidas e sugere só organizações do tema (nunca perfis pessoais). */
+function sugerirContas_(lig, mencoes, conhecidas) {
+  const p = PropertiesService.getScriptProperties();
+  const vistas = String(p.getProperty('NOV_VISTAS') || '').split(',').filter(Boolean), jaVistas = new Set(vistas);
+  const cand = Object.keys(mencoes).filter(k => !conhecidas.has(k) && !jaVistas.has(k) && k !== NOV_PROPRIA)
+    .sort((a, b) => mencoes[b].size - mencoes[a].size).slice(0, 25);
+  if (!cand.length) return [];
+  let resp;
+  try { resp = UrlFetchApp.fetchAll(cand.map(k => metaPedido_(descobrir_(lig.ig, k, 'username,name,biography,media.limit(1){timestamp}'), lig.chave))).map(metaLer_); } catch (e) { return []; }
+  const out = [], tratadas = [];
+  resp.forEach((j, i) => {
+    const k = cand[i], bd = j.business_discovery;
+    if (!bd && !(j.error && j.error.error_subcode === 2207013)) return; // falha passageira: tenta noutro dia
+    tratadas.push(k);
+    if (!bd) return;
+    const txt = [bd.name, bd.biography, k].join(' ');
+    const ult = bd.media && bd.media.data && bd.media.data[0] ? novTempo_(bd.media.data[0].timestamp) : 0;
+    if (!NOV_TEMA.test(txt) || !NOV_ORG.test(txt) || !NOV_PT.test(txt) || ult < Date.now() - 365 * 86400000) return;
+    out.push([k, bd.name || '', 'Sugerida', 'Não', Array.from(mencoes[k]).join(', '), 'OK', String(bd.biography || '').slice(0, 300)]);
+  });
+  p.setProperty('NOV_VISTAS', vistas.concat(tratadas).slice(-300).join(','));
+  return out;
+}
+
+/** Seguir, ignorar ou juntar uma conta. */
+function contaInstagram_(user, req) {
+  const k = novConta_(req.conta);
+  if (!k) throw new Error('Nome de conta inválido');
+  const estado = req.estado === 'Ignorar' ? 'Ignorar' : 'Seguir';
+  const sh = novContas_(), t = tabela_(sh);
+  const i = t.linhas.findIndex(r => novConta_(r['Conta']) === k);
+  if (i >= 0) {
+    const o = { 'Estado': estado };
+    if (req.temas != null) o['Só temas'] = req.temas ? 'Sim' : 'Não';
+    escreverLinha_(sh, t, i + 2, o);
+    return { ok: true };
+  }
+  const lig = metaLigacao_();
+  if (lig.erro) throw new Error('Falta ligar o Instagram');
+  const j = metaGet_(descobrir_(lig.ig, k, 'username,name,biography'), lig.chave);
+  if (!j.business_discovery) throw new Error('@' + k + ' não existe ou não é uma conta profissional');
+  sh.getRange(sh.getLastRow() + 1, 1, 1, NOV_CAB_CONTAS.length).setNumberFormat('@')
+    .setValues([[k, j.business_discovery.name || '', estado, req.temas ? 'Sim' : 'Não', '', 'OK', String(j.business_discovery.biography || '').slice(0, 300)]]);
+  return { ok: true };
 }
