@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v19 · novidades com perfis'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v19.1 · novidades com perfis'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -942,6 +942,7 @@ function htmlRelatorio_(D, mes, logo, teste) {
 
 const META = 'https://graph.facebook.com/v27.0/';
 const NOV_HORAS = 8;
+const NOV_MIN = 15;
 const NOV_DIAS = 60;
 const NOV_PROPRIA = 'icyacademy.danceclass';
 const NOV_CONTAS = ['kpopcoversportugal', 'worldofdanceportugal', 'alldanceportugal', 'hiphopuniteportugal', 'tpdance2025',
@@ -1040,14 +1041,21 @@ function metaLigacao_() {
 
 function novidades_(user, req) {
   const p = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
-  const ultima = Number(p.getProperty('NOV_ULTIMA') || 0), idade = Date.now() - ultima;
-  const nova = p.getProperty('META_TOKEN') && p.getProperty('NOV_ESTADO') !== 'ok';
-  if ((idade > NOV_HORAS * 3600000 || (req.forcar && idade > 20000) || (nova && idade > 20000)) && !cache.get('nov_a_correr')) {
+  // A Meta limita os pedidos por hora: puxar para atualizar só volta a perguntar passados NOV_MIN minutos.
+  const agora = Date.now(), min = 60000, estado = p.getProperty('NOV_ESTADO');
+  const idade = agora - Number(p.getProperty('NOV_ULTIMA') || 0), tentativa = agora - Number(p.getProperty('NOV_TENTATIVA') || 0);
+  const chaveNova = String(p.getProperty('META_TOKEN') || '') && !p.getProperty('META_MARCA');
+  const espera = estado === 'limite' ? 60 * min : NOV_MIN * min;
+  const pedir = p.getProperty('NOV_PEDIR') && estado !== 'limite';
+  const precisa = idade > NOV_HORAS * 60 * min || req.forcar;
+  if (((precisa && tentativa > espera) || ((pedir || chaveNova) && tentativa > 20000)) && !cache.get('nov_a_correr')) {
     cache.put('nov_a_correr', '1', 180);
     try {
-      p.deleteProperty('NOV_ERRO');
-      p.setProperty('NOV_ESTADO', atualizarNovidades_());
-      p.setProperty('NOV_ULTIMA', String(Date.now()));
+      p.setProperty('NOV_TENTATIVA', String(agora));
+      p.deleteProperty('NOV_ERRO'); p.deleteProperty('NOV_PEDIR');
+      const r = atualizarNovidades_();
+      p.setProperty('NOV_ESTADO', r);
+      if (r === 'ok') p.setProperty('NOV_ULTIMA', String(Date.now()));
     } finally { cache.remove('nov_a_correr'); }
   }
   return novEstado_();
@@ -1058,8 +1066,9 @@ function novEstado_() {
     conta: String(c['Conta']), nome: String(c['Nome'] || ''), estado: c['Estado'], temas: c['Só temas'] === 'Sim',
     por: String(c['Mencionada por'] || ''), leitura: String(c['Leitura'] || ''), desc: String(c['Descrição'] || '').slice(0, 300), foto: String(c['Foto'] || '')
   }));
-  const seguidas = new Set(contas.filter(c => c.estado === 'Seguir').map(c => c.conta));
-  const itens = lerSeExistir_('Novidades').filter(r => seguidas.has(String(r['Conta']))).map(r => ({
+  const seguidas = {};
+  contas.forEach(c => { if (c.estado === 'Seguir') seguidas[c.conta] = c; });
+  const itens = lerSeExistir_('Novidades').filter(r => { const c = seguidas[String(r['Conta'])]; return c && (!c.temas || NOV_TEMA.test(String(r['Texto']))); }).map(r => ({
     id: String(r['ID']), conta: String(r['Conta']), data: String(r['Data']), texto: String(r['Texto'] || ''), img: String(r['Imagem'] || ''), link: String(r['Link'] || ''), tipo: String(r['Formato'] || '')
   }));
   return { ok: true, itens, contas, atualizado: Number(p.getProperty('NOV_ULTIMA') || 0), estado: p.getProperty('NOV_ESTADO') || 'sem_chave', detalhe: p.getProperty('NOV_ERRO') || '' };
@@ -1078,6 +1087,7 @@ function atualizarNovidades_() {
   // 190 = chave expirada ou retirada
   if (resp.some(j => j.error && j.error.code === 190)) { PropertiesService.getScriptProperties().deleteProperty('META_MARCA'); return 'chave'; }
   if (!resp.some(j => j.business_discovery)) {
+    if (resp.some(j => j.error && [4, 17, 32, 613].includes(j.error.code))) return 'limite';
     const f = resp.find(j => j.error && j.error.code !== -1);
     if (f) novErro_('leitura', f.error);
     return f ? 'erro' : 'rede';
@@ -1093,7 +1103,7 @@ function atualizarNovidades_() {
     juntar(String(bd.biography || ''), c.conta);
     ((bd.media && bd.media.data) || []).forEach(m => {
       const txt = String(m.caption || ''), t = novTempo_(m.timestamp);
-      if (!(t >= desde) || (c.temas && !NOV_TEMA.test(txt))) return;
+      if (!(t >= desde)) return;
       posts.push([m.id, c.conta, new Date(t).toISOString(), txt.slice(0, 3000), m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '', m.permalink || '', m.media_type || '']);
       juntar(txt, c.conta);
     });
@@ -1104,7 +1114,7 @@ function atualizarNovidades_() {
   try {
     const sh = novFolha_('Novidades', NOV_CAB_POSTS);
     const antigas = tabela_(sh).linhas.filter(r => falhou.has(String(r['Conta'])) && novTempo_(r['Data']) >= desde).map(r => NOV_CAB_POSTS.map(h => String(r[h] || '')));
-    const linhas = posts.concat(antigas).sort((a, b) => b[2].localeCompare(a[2])).slice(0, 150);
+    const linhas = posts.concat(antigas).sort((a, b) => b[2].localeCompare(a[2])).slice(0, 250);
     if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, NOV_CAB_POSTS.length).clearContent();
     if (linhas.length) sh.getRange(2, 1, linhas.length, NOV_CAB_POSTS.length).setNumberFormat('@').setValues(linhas);
 
@@ -1173,13 +1183,16 @@ function contaInstagram_(user, req) {
     const o = { 'Estado': estado };
     if (req.temas != null) o['Só temas'] = req.temas ? 'Sim' : 'Não';
     escreverLinha_(sh, t, i + 2, o);
+    if (estado === 'Seguir' && t.linhas[i]['Estado'] !== 'Seguir') PropertiesService.getScriptProperties().setProperty('NOV_PEDIR', '1');
     return { ok: true };
   }
   const lig = metaLigacao_();
   if (lig.erro) throw new Error('Falta ligar o Instagram');
   const j = metaGet_(descobrir_(lig.ig, k, 'username,name,biography,profile_picture_url'), lig.chave);
+  if (j.error && [4, 17, 32, 613].includes(j.error.code)) throw new Error('A Meta pede uma pausa. Tentem daqui a uma hora.');
   if (!j.business_discovery) throw new Error('@' + k + ' não existe ou não é uma conta profissional');
   sh.getRange(sh.getLastRow() + 1, 1, 1, NOV_CAB_CONTAS.length).setNumberFormat('@')
     .setValues([[k, j.business_discovery.name || '', estado, req.temas ? 'Sim' : 'Não', '', 'OK', String(j.business_discovery.biography || '').slice(0, 300), j.business_discovery.profile_picture_url || '']]);
+  PropertiesService.getScriptProperties().setProperty('NOV_PEDIR', '1');
   return { ok: true };
 }
