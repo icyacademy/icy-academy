@@ -76,6 +76,6 @@ function lerCopia_() {
  */
 function permissoes_() {
   SpreadsheetApp.getActive(); DriveApp.getRootFolder(); MailApp.getRemainingDailyQuota();
-  UrlFetchApp.fetch(''); ScriptApp.getOAuthToken(); LockService.getScriptLock();
+  UrlFetchApp.fetch(''); ScriptApp.getOAuthToken(); ScriptApp.getProjectTriggers(); LockService.getScriptLock();
   ContentService.createTextOutput(''); Session.getEffectiveUser(); PropertiesService.getScriptProperties();
 }
