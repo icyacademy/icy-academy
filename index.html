@@ -288,20 +288,80 @@ label.lb{display:block;font-size:13px;color:var(--txt2);margin:12px 2px 6px}
 .sino:active{transform:scale(.94)}
 .sino.tem{border-color:var(--peri);color:var(--lilas)}
 .sino b{position:absolute;top:-4px;right:-4px;min-width:21px;height:21px;padding:0 5px;border-radius:99px;background:var(--neon);color:var(--neon-txt);font-size:12px;line-height:21px;text-align:center;font-weight:700;box-shadow:0 0 0 3px var(--bg)}
-.nv{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;cursor:pointer}
-.nv.novo{border-color:var(--peri)}
-.nv-top{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--txt3);margin-bottom:8px}
-.nv-top b{color:var(--lilas);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.nv-top span:last-child{margin-left:auto;flex:none}
-.nv-pt{width:8px;height:8px;border-radius:50%;background:var(--neon);flex:none}
-.nv-c{display:flex;gap:12px}
-.nv-t{flex:1;min-width:0;font-size:15px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.nv-c img{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--card2)}
+header.top.rede{flex-wrap:wrap;padding-bottom:0;gap:0 6px}
+header.top.rede .tt{font-family:'Pirata One',serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+header.top.rede .tt.conta{font-family:inherit;font-size:17px;font-weight:600;line-height:38px}
+header.top.rede .voltar{margin-left:-8px;padding-right:2px}
+.abas{flex:0 0 calc(100% + 32px);margin:6px -16px 0;display:flex;padding:0 6px}
+.abas button{flex:1 1 auto;position:relative;background:none;border:0;padding:12px 4px 13px;color:var(--txt3);font-size:14.5px;font-weight:600;letter-spacing:-.01em;cursor:pointer;white-space:nowrap;transition:color .15s}
+.abas button.on{color:var(--txt)}
+.abas button.on::after{content:'';position:absolute;left:50%;bottom:-1px;width:min(100% - 14px,64px);height:3px;border-radius:3px 3px 0 0;background:var(--grad);transform:translateX(-50%)}
+.abas i{display:inline-block;min-width:17px;height:17px;padding:0 4px;margin-left:5px;border-radius:99px;background:var(--neon);color:var(--neon-txt);font:700 11px/17px Inter,sans-serif;text-align:center;vertical-align:1px}
+main.rede{padding:0 0 calc(40px + var(--safe-b));max-width:520px}
+.puxar{height:0;overflow:hidden;display:grid;place-items:center}
+.puxar.solta{transition:height .22s ease-out}
+.puxar .roda{width:26px;height:26px;border-radius:50%;border:3px solid #26266e;border-top-color:var(--lilas)}
+.puxar.gira .roda{animation:rot .8s linear infinite}
+.stories{display:flex;gap:14px;overflow-x:auto;padding:14px 16px 12px;scrollbar-width:none;border-bottom:1px solid #15154a}
+.stories::-webkit-scrollbar{display:none}
+.story{flex:none;width:70px;background:none;border:0;padding:0;cursor:pointer;color:var(--txt2);font-size:11.5px;text-align:center}
+.story span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
+.story.novo{color:var(--txt)}
+.ft{display:grid;place-items:center;border-radius:50%;flex:none;width:40px;height:40px;padding:2px;background:var(--line)}
+.ft.novo{background:var(--grad)}
+.ft>div{width:100%;height:100%;border-radius:50%;border:2px solid var(--bg);background:var(--card2);color:var(--lilas);display:grid;place-items:center;overflow:hidden;font-weight:600;font-size:13px;position:relative}
+.ft img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ft.m{width:52px;height:52px}.ft.g{width:66px;height:66px;margin:0 auto;padding:2.5px}.ft.xg{width:86px;height:86px;padding:3px}
+.ft.g>div,.ft.xg>div{font-size:19px}
+.po{border-bottom:1px solid #15154a;padding:12px 0 14px;content-visibility:auto;contain-intrinsic-size:auto 620px}
+.po-top{display:flex;align-items:center;gap:10px;padding:0 14px 10px;width:100%;background:none;border:0;text-align:left;cursor:pointer}
+.po-top .q{flex:1;min-width:0}
+.po-top b{display:block;font-size:14.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po-top small{display:block;font-size:12.5px;color:var(--txt3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po-img{position:relative;width:100%;aspect-ratio:4/5;background:var(--card);cursor:pointer;overflow:hidden}
+.po-img img{width:100%;height:100%;object-fit:cover;display:block}
+.po-tipo{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;background:rgba(5,5,31,.62);color:#fff;display:grid;place-items:center}
+.po-ac{display:flex;align-items:center;gap:2px;padding:6px 6px 0}
+.po-ac button,.po-ac a{background:none;border:0;color:var(--txt);width:44px;height:44px;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.po-ac button:active,.po-ac a:active{transform:scale(.88)}
+.po-ac .guardar{margin-left:auto;width:auto;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:14px;font-weight:600;border-radius:99px;color:var(--lilas)}
+.po-ac .guardar.ja{color:var(--neon)}
+.po-tx{padding:2px 14px 0;font-size:15px;overflow-wrap:anywhere;white-space:pre-line;cursor:pointer}
+.po-tx.curto{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.po.so .po-tx{font-size:16.5px;line-height:1.5}
+.po.so .po-tx.curto{-webkit-line-clamp:8}
+.po-mais{background:none;border:0;color:var(--txt3);font-size:14px;padding:4px 14px 0;cursor:pointer}
+.po-et{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px;margin:2px 0 8px}
+.po.so .po-et{margin:0 0 8px}
+.emdia{display:flex;flex-direction:column;align-items:center;gap:4px;padding:26px 16px;text-align:center;border-bottom:1px solid #15154a}
+.emdia .ok{width:46px;height:46px;border-radius:50%;padding:2px;background:var(--grad);margin-bottom:6px}
+.emdia .ok div{width:100%;height:100%;border-radius:50%;background:var(--bg);display:grid;place-items:center;color:var(--lilas)}
+.li{display:flex;align-items:center;gap:12px;padding:10px 16px;width:100%;background:none;border:0;text-align:left;cursor:pointer}
+.li .q{flex:1;min-width:0}
+.li b{display:block;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li small{display:block;font-size:13px;color:var(--txt3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li svg{color:var(--txt3);flex:none}
+.sg{margin:12px 16px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:20px}
+.sg .topo{display:flex;gap:12px;align-items:center}
+.sg .topo a{color:var(--txt);text-decoration:none;min-width:0;flex:1}
+.sg p{margin:10px 0 0;font-size:14px;color:var(--txt2);white-space:pre-line;overflow-wrap:anywhere}
+.sg .bt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.pr{padding:20px 16px 16px;border-bottom:1px solid #15154a}
+.pr .topo{display:flex;align-items:center;gap:18px}
+.pr .topo b{font-size:19px;line-height:1.25;overflow-wrap:anywhere}
+.pr p{margin:12px 0 0;font-size:14.5px;white-space:pre-line;overflow-wrap:anywhere}
+.pr .bt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.pr .bt .btn,.sg .btn{min-height:40px;padding:8px 10px;font-size:14px;border-radius:12px}
+.intr{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:16px 0 0;text-align:left;font-size:14px;cursor:pointer;color:var(--txt2)}
+.intr span{flex:1}
+.intr i{width:46px;height:28px;border-radius:99px;background:var(--card2);position:relative;transition:background .15s;flex:none}
+.intr i::after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.intr.on i{background:var(--peri)}.intr.on i::after{transform:translateX(18px)}
+.nvform{display:flex;gap:8px;padding:14px 16px 8px}
+.nvform .in{flex:1;min-width:0;border-radius:12px}.nvform .btn{border-radius:12px}
+.nvtxt{padding:14px 16px 0;margin:0;font-size:14px;color:var(--txt2)}
 .nv-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.nv-g{display:block;width:100%;max-height:46vh;object-fit:contain;border-radius:16px;margin-top:12px;background:var(--bg)}
-.nv-ct{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
-.nv-ct a{color:var(--lilas);text-decoration:none;font-weight:600;overflow-wrap:anywhere}
-.nv-ct .row{margin-top:10px}
+.nv-g{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:16px;margin-top:12px;background:var(--bg)}
 </style>
 </head>
 <body>
@@ -326,7 +386,7 @@ const S = {
   view: 'home', dia: hoje(), aulaSel: null, filtroAl: 'todos', busca: '',
   mesCal: hoje().slice(0,7), calDraft: null, calDirty: false, mesPag: hoje().slice(0,7), pagTab: ls('icy_pagTab')||'alunas',
   fila: lsj('icy_fila') || [], aSincronizar: false, fotos: lsj('icy_fotos') || {}, offline: ls('icy_offline')==='1',
-  nov: lsj('icy_nov'), novTab: 'tudo', novCorte: ''
+  nov: lsj('icy_nov'), novTab: 'tudo', novPerfil: '', novCorte: ''
 };
 
 /* ---------- utilidades ---------- */
@@ -387,6 +447,9 @@ const IC = {
   copiar:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   sino:'<path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.2 7 2.2 7H3.8S6 15 6 9.5z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
+  enviar:'<path d="M20.5 3.5L10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/>',
+  marcador:'<path d="M6 3.5h12v17l-6-4.5-6 4.5z"/>', fora:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  album:'<rect x="7.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M16.5 20.5h-10a3 3 0 0 1-3-3v-10"/>',
   search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'
 };
 function ic(n,sz=20,fill=false){return `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`}
@@ -472,7 +535,7 @@ function arrancar(){
   if (S.d) render(); else document.getElementById('app').innerHTML='<div class="spin"></div>';
   carregar(!!S.d); sincronizar();
 }
-function sair(expirou){ ['icy_token','icy_eu','icy_dados','icy_fila','icy_fotos'].forEach(k=>lsSet(k,null)); Object.assign(S,{token:null,eu:null,d:null,fila:[]}); renderLogin(expirou?'A sessão terminou. Entre outra vez.':''); }
+function sair(expirou){ ['icy_nov','icy_token','icy_eu','icy_dados','icy_fila','icy_fotos'].forEach(k=>lsSet(k,null)); Object.assign(S,{token:null,eu:null,d:null,fila:[]}); renderLogin(expirou?'A sessão terminou. Entre outra vez.':''); }
 
 function renderLogin(msg){
   document.getElementById('app').innerHTML = `
@@ -507,15 +570,16 @@ function render(){
   app.dataset.v=S.view;
   const faixa=S.offline?`<div class="demo" style="background:#3a2a08;color:var(--just)" data-a="offlineOff">Modo offline${S.fila.length?' · '+S.fila.length+' por enviar':''} · tocar para voltar a online</div>`:'';
   if(S.view==='home'){ app.innerHTML=(DEMO?'<div class="demo">Demonstração · dados fictícios</div>':'')+faixa+vistaHome(); estadoSync(); if(mesmaVista) window.scrollTo(0,y); return; }
+  const rede=S.view==='novidades';
   app.innerHTML = `
   ${DEMO?'<div class="demo">Demonstração · dados fictícios</div>':''}${faixa}
-  <header class="top">
+  ${rede?cabecalhoNov():`<header class="top">
     <button class="voltar" data-a="go" data-v="home">${ic('left',26)}Início</button>
     <span class="sp"></span>
     <span id="sync" class="sync"></span>
     <button class="icobtn" data-a="menu" aria-label="Conta">${ic('menu',18)}</button>
-  </header>
-  <main id="main" class="${mesmaVista?'':'entra'}">${VISTAS[S.view]()}</main>`;
+  </header>`}
+  <main id="main" class="${rede?'rede':''}${mesmaVista?'':' entra'}">${VISTAS[S.view]()}</main>`;
   estadoSync();
   if(mesmaVista) window.scrollTo(0,y);
 }
@@ -567,7 +631,7 @@ function vistaHome(){
 }
 (function(){let x0=null,y0=0;
   document.addEventListener('touchstart',e=>{const t=e.touches[0];x0=(t.clientX<24&&S.view!=='home'&&!document.querySelector('.sheet-bg'))?t.clientX:null;y0=t.clientY},{passive:true});
-  document.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0];if(t.clientX-x0>80&&Math.abs(t.clientY-y0)<60){S.view='home';render();window.scrollTo(0,0)}x0=null},{passive:true});
+  document.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0];if(t.clientX-x0>80&&Math.abs(t.clientY-y0)<60){if(S.view==='novidades'&&S.novPerfil){S.novPerfil='';render();window.scrollTo(0,S.novY||0)}else{S.view='home';render();window.scrollTo(0,0)}}x0=null},{passive:true});
 })();
 
 /* ---------- PRESENÇAS ---------- */
@@ -1052,7 +1116,7 @@ let novPedido=0;
 async function carregarNovidades(forcar){
   if(S.offline||(!forcar&&Date.now()-novPedido<900000)) return;
   novPedido=Date.now();
-  try{ S.nov=await api('novidades',{forcar:!!forcar}); lsSet('icy_nov',S.nov); if(S.view==='home'||S.view==='novidades') render(); }
+  try{ S.nov=await api('novidades',{forcar:!!forcar}); lsSet('icy_nov',S.nov); if(S.view==='novidades') lsSet('icy_nov_visto',new Date().toISOString()); if(S.view==='home'||S.view==='novidades') render(); }
   catch(e){ novPedido=0; if(forcar) toast(eRede(e)?'Sem ligação':e.message); }
 }
 function novVisto(){return ls('icy_nov_visto')||new Date(Date.now()-7*86400000).toISOString()}
@@ -1072,45 +1136,91 @@ function novEtiquetas(t){
 function novQuando(iso_){const h=(Date.now()-new Date(iso_))/3600000;if(h<1)return 'agora';if(h<24)return 'há '+Math.floor(h)+' h';const d=Math.floor(h/24);return d===1?'ontem':d<7?'há '+d+' dias':new Date(iso_).toLocaleDateString('pt-PT',{day:'numeric',month:'short'})}
 function igLink(c){return 'https://www.instagram.com/'+encodeURIComponent(c)+'/'}
 function httpsOu(u){return /^https:\/\//.test(u||'')?u:''}
+function contaNov(c){return ((S.nov||{}).contas||[]).find(x=>x.conta===c)||{conta:c,nome:'',desc:''}}
+function fotoNov(c,cls){const k=contaNov(c);return `<div class="ft ${cls||''}"><div>${esc(iniciais((k.nome||c).replace(/[^\p{L}\p{N} ]/gu,' ')))}${httpsOu(k.foto)?`<img src="${esc(k.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</div></div>`}
+function novGuardado(x){return !!x.link&&(S.d.eventos||[]).some(e=>e.link===x.link)}
+function etqNov(x){const et=novEtiquetas(x.texto);return et.length?`<div class="po-et">${et.map(e=>`<span class="badge ${e[1]}">${e[0]}</span>`).join('')}</div>`:''}
+/* A imagem fica com a proporção original, entre 3:4 e paisagem, para não cortar cartazes. */
+function novProporcao(i){const r=i.naturalWidth/i.naturalHeight;if(r>0)i.parentNode.style.aspectRatio=Math.min(1.91,Math.max(.75,r))}
 function cardNov(x){
-  const et=novEtiquetas(x.texto), novo=x.data>S.novCorte;
-  return `<div class="nv${novo?' novo':''}" data-a="verNov" data-id="${esc(x.id)}"><div class="nv-top">${novo?'<span class="nv-pt"></span>':''}<b>@${esc(x.conta)}</b><span>${novQuando(x.data)}</span></div>
-    <div class="nv-c"><div class="nv-t">${esc(x.texto||'Publicação sem texto')}</div>${httpsOu(x.img)?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</div>
-    ${et.length?`<div class="nv-b">${et.map(e=>`<span class="badge ${e[1]}">${e[0]}</span>`).join('')}</div>`:''}</div>`;
+  const c=contaNov(x.conta), novo=x.data>S.novCorte, img=httpsOu(x.img), id=esc(x.id), ja=novGuardado(x), longo=x.texto.length>(img?130:330)||x.texto.split('\n').length>(img?3:8);
+  const tipo=x.tipo==='VIDEO'?'play':x.tipo==='CAROUSEL_ALBUM'?'album':'';
+  return `<article class="po${img?'':' so'}"><button class="po-top" data-a="novPerfil" data-id="${esc(x.conta)}">${fotoNov(x.conta,novo?'novo':'')}<span class="q"><b>${esc(x.conta)}</b><small>${esc([c.nome,novQuando(x.data)].filter(Boolean).join(' · '))}</small></span></button>
+    ${img?`<div class="po-img" data-a="verNov" data-id="${id}"><img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="novProporcao(this)" onerror="this.parentNode.remove()">${tipo?`<span class="po-tipo">${ic(tipo,16,tipo==='play')}</span>`:''}</div>`:''}
+    ${img?'':etqNov(x)}
+    ${img?`<div class="po-ac">${acoesNov(x,ja)}</div>${etqNov(x)}`:''}
+    <div class="po-tx${longo?' curto':''}" data-a="novMais">${img?`<b>${esc(x.conta)}</b> `:''}${esc(x.texto||'Publicação sem texto')}</div>${longo?'<button class="po-mais" data-a="novMais">mais</button>':''}
+    ${img?'':`<div class="po-ac">${acoesNov(x,ja)}</div>`}</article>`;
+}
+function acoesNov(x,ja){const id=esc(x.id);return `<button data-a="novWa" data-id="${id}" aria-label="Partilhar no WhatsApp">${ic('enviar',23)}</button>${httpsOu(x.link)?`<a href="${esc(x.link)}" target="_blank" rel="noopener" aria-label="Abrir no Instagram">${ic('fora',23)}</a>`:''}<button class="guardar${ja?' ja':''}" data-a="${ja?'go':'novEvento2'}" data-v="eventos" data-id="${id}">${ic('marcador',22,ja)}${ja?'Nos Eventos':'Guardar'}</button>`}
+function msgNov(x){return `💜 *Visto no Instagram de @${x.conta}*\n\n${x.texto.length>600?x.texto.slice(0,600).trim()+'…':x.texto}\n\n${x.link||''}`.trim()}
+function cabecalhoNov(){
+  const sug=((S.nov||{}).contas||[]).filter(c=>c.estado==='Sugerida').length;
+  const aba=(k,t,n)=>`<button class="${S.novTab===k?'on':''}" data-a="novTab" data-f="${k}" role="tab" aria-selected="${S.novTab===k}">${t}${n?`<i>${n}</i>`:''}</button>`;
+  if(S.novPerfil) return `<header class="top rede" style="padding-bottom:10px"><button class="voltar" data-a="novVoltar" aria-label="Voltar">${ic('left',26)}</button><span class="tt conta">${esc(S.novPerfil)}</span></header>`;
+  return `<header class="top rede"><button class="voltar" data-a="go" data-v="home" aria-label="Início">${ic('left',26)}</button><span class="tt">Novidades</span><button class="icobtn" data-a="menu" aria-label="Conta">${ic('menu',18)}</button>
+    <div class="abas" role="tablist">${aba('tudo','Feed')}${aba('imp','Oportunidades')}${aba('sug','Descobrir',sug)}${aba('contas','Contas')}</div></header>`;
 }
 const NOV_AVISO={sem_chave:'Falta ligar o Instagram: ainda não há chave de acesso no script.',chave:'A ligação ao Instagram expirou. É preciso gerar uma chave nova na Meta.',sem_pagina:'A chave não dá acesso à página ICY Academy ligada ao Instagram.',rede:'A Meta não respondeu. A app volta a tentar mais tarde.',erro:'Não foi possível ler o Instagram. A app volta a tentar mais tarde.'};
 VISTAS.novidades = () => {
   const n=S.nov||{itens:[],contas:[]}, its=n.itens||[], cts=n.contas||[];
-  const sug=cts.filter(c=>c.estado==='Sugerida'), seg=cts.filter(c=>c.estado==='Seguir').sort((a,b)=>a.conta.localeCompare(b.conta));
-  const imp=its.filter(x=>novEtiquetas(x.texto).some(e=>['ok','rep','warn'].includes(e[1])));
-  const chip=(k,t)=>`<button class="chip${S.novTab===k?' on':''}" data-a="novTab" data-f="${k}">${t}</button>`;
-  let h=`<div class="row"><h2 class="sec" style="flex:1">Novidades</h2><button class="btn sm" data-a="novAtualizar">Atualizar</button></div>
-  <div class="chips" style="flex-wrap:wrap">${chip('tudo','Tudo')}${chip('imp','Oportunidades'+(imp.length?' · '+imp.length:''))}${chip('sug','Descobertas'+(sug.length?' · '+sug.length:''))}${chip('contas','Contas')}</div>`;
+  let h=`<div class="puxar" id="puxar"><div class="roda"></div></div>`;
   if(!S.nov) return h+'<div class="spin"></div>';
-  if(NOV_AVISO[n.estado]) h+=`<div class="atencao" style="cursor:default;margin:0 0 12px"><div>${NOV_AVISO[n.estado]}${n.detalhe?`<div class="small" style="opacity:.8;margin-top:4px;overflow-wrap:anywhere">Motivo: ${esc(n.detalhe)}</div>`:''}</div></div>`;
+  if(NOV_AVISO[n.estado]) h+=`<div class="atencao" style="cursor:default;margin:12px 16px 4px"><div>${NOV_AVISO[n.estado]}${n.detalhe?`<div class="small" style="opacity:.8;margin-top:4px;overflow-wrap:anywhere">Motivo: ${esc(n.detalhe)}</div>`:''}</div></div>`;
+  const vazio=(t,p)=>`<div class="empty" style="padding-top:60px"><div class="gotico">${t}</div><p>${p}</p></div>`;
+  if(S.novPerfil){
+    const c=contaNov(S.novPerfil), l=its.filter(x=>x.conta===c.conta), id=esc(c.conta);
+    h+=`<section class="pr"><div class="topo">${fotoNov(c.conta,'xg novo')}<div style="min-width:0"><b>${esc(c.nome||c.conta)}</b><div class="small muted">${l.length===1?'1 publicação recente':l.length+' publicações recentes'}</div></div></div>
+      ${c.desc?`<p>${esc(c.desc)}</p>`:''}${c.leitura==='Não disponível'?'<p style="color:var(--just)">Esta conta não permite leitura automática. Vejam-na no Instagram.</p>':''}
+      <div class="bt"><a class="btn pri" href="${igLink(c.conta)}" target="_blank" rel="noopener">Ver no Instagram</a><button class="btn" data-a="novDeixar" data-id="${id}">Deixar de seguir</button></div>
+      <button class="intr${c.temas?' on':''}" data-a="novTemas" data-id="${id}" role="switch" aria-checked="${!!c.temas}"><span>Mostrar só dança, K-pop e anime</span><i></i></button></section>`;
+    return h+(l.length?l.map(cardNov).join(''):vazio('Sem publicações','Nada de novo nos últimos dois meses.'));
+  }
   if(S.novTab==='sug'){
-    h+=`<p class="small muted" style="margin:0 4px 12px">Contas de dança, K-pop e anime que foram mencionadas por quem já seguem.</p>`;
-    return h+(sug.length?`<div class="list">${sug.map(c=>`<div class="nv-ct"><a href="${igLink(c.conta)}" target="_blank" rel="noopener">@${esc(c.conta)}</a><div class="small">${esc(c.nome)}</div>${c.desc?`<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(c.desc)}</div>`:''}<div class="small muted" style="margin-top:4px">Mencionada por ${esc(c.por.split(', ').map(x=>'@'+x).join(', '))}</div>
-      <div class="row"><button class="btn pri sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Seguir">Seguir na app</button><button class="btn sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Ignorar">Ignorar</button></div></div>`).join('')}</div>`:`<div class="card empty"><div class="gotico">Nada por descobrir</div><p>Quando aparecer uma conta nova, fica aqui para decidirem.</p></div>`);
+    const sug=cts.filter(c=>c.estado==='Sugerida');
+    return h+(sug.length?`<p class="nvtxt">Sugestões a partir das contas que já seguem.</p>`+sug.map(c=>`<div class="sg"><div class="topo">${fotoNov(c.conta,'m novo')}<a href="${igLink(c.conta)}" target="_blank" rel="noopener"><b>${esc(c.nome||c.conta)}</b><div class="small muted">@${esc(c.conta)}</div></a></div>
+      ${c.desc?`<p>${esc(c.desc)}</p>`:''}<p class="small" style="color:var(--txt3)">Mencionada por ${esc(c.por.split(', ').slice(0,3).join(', '))}</p>
+      <div class="bt"><button class="btn pri" data-a="novConta" data-id="${esc(c.conta)}" data-f="Seguir">Seguir</button><button class="btn" data-a="novConta" data-id="${esc(c.conta)}" data-f="Ignorar">Ignorar</button></div></div>`).join(''):vazio('Nada por descobrir','Quando aparecer uma conta nova, fica aqui para decidirem.'));
   }
   if(S.novTab==='contas'){
-    h+=`<form id="fnc" class="row" style="margin-bottom:14px"><input class="in" name="conta" placeholder="@conta ou link do Instagram" autocapitalize="none" autocorrect="off" style="flex:1;min-width:0"><button class="btn pri">Juntar</button></form>`;
-    return h+`<div class="list">${seg.map(c=>`<div class="nv-ct"><a href="${igLink(c.conta)}" target="_blank" rel="noopener">@${esc(c.conta)}</a>${c.nome?`<div class="small muted">${esc(c.nome)}</div>`:''}${c.leitura==='Não disponível'?'<div class="small" style="color:var(--just);margin-top:4px">Sem leitura automática. Toquem no nome para ver no Instagram.</div>':''}
-      <div class="row wrap"><button class="chip${c.temas?' on':''}" style="padding:6px 12px;font-size:13px" data-a="novTemas" data-id="${esc(c.conta)}">Só dança, K-pop e anime</button><button class="btn sm" data-a="novConta" data-id="${esc(c.conta)}" data-f="Ignorar">Deixar de seguir</button></div></div>`).join('')}</div>`;
+    const seg=cts.filter(c=>c.estado==='Seguir').sort((a,b)=>a.conta.localeCompare(b.conta));
+    return h+`<form id="fnc" class="nvform"><input class="in" name="conta" placeholder="Seguir @conta ou link" aria-label="Conta do Instagram" autocapitalize="none" autocorrect="off"><button class="btn pri">Seguir</button></form>`+
+      seg.map(c=>`<button class="li" data-a="novPerfil" data-id="${esc(c.conta)}">${fotoNov(c.conta,'m')}<span class="q"><b>${esc(c.conta)}</b><small>${c.leitura==='Não disponível'?'Só no Instagram':esc(c.nome||' ')}</small></span>${ic('right',18)}</button>`).join('');
   }
-  const l=S.novTab==='imp'?imp:its;
-  h+=l.length?`<div class="list">${l.map(cardNov).join('')}</div>`:`<div class="card empty"><div class="gotico">Sem novidades</div><p>${S.novTab==='imp'?'Nenhuma inscrição, audição ou concurso nas últimas publicações.':'As publicações das contas que seguem aparecem aqui.'}</p></div>`;
-  if(n.atualizado) h+=`<p class="small muted" style="text-align:center;margin-top:16px">Atualizado ${novQuando(new Date(n.atualizado).toISOString())}</p>`;
-  return h;
+  if(S.novTab==='imp'){
+    const imp=its.filter(x=>novEtiquetas(x.texto).some(e=>['ok','rep','warn'].includes(e[1])));
+    return h+(imp.length?imp.map(cardNov).join(''):vazio('Sem oportunidades','Inscrições, audições, concursos e prazos aparecem aqui.'));
+  }
+  if(!its.length) return h+vazio('Sem novidades','As publicações das contas que seguem aparecem aqui.');
+  const vistas=new Set(), novos=its.filter(x=>x.data>S.novCorte), com=new Set(novos.map(x=>x.conta));
+  const ordem=its.map(x=>x.conta).filter(c=>!vistas.has(c)&&vistas.add(c)).sort((a,b)=>com.has(b)-com.has(a));
+  h+=`<div class="stories">${ordem.map(c=>`<button class="story${com.has(c)?' novo':''}" data-a="novPerfil" data-id="${esc(c)}">${fotoNov(c,'g'+(com.has(c)?' novo':''))}<span>${esc(c)}</span></button>`).join('')}</div>`;
+  const dia=`<div class="emdia"><div class="ok"><div>${ic('check',22)}</div></div><b>Já viram tudo o que é novo</b><span class="small muted">Atualizado ${n.atualizado?novQuando(new Date(n.atualizado).toISOString()):'agora'}</span></div>`;
+  return h+novos.map(cardNov).join('')+dia+its.filter(x=>!(x.data>S.novCorte)).map(cardNov).join('');
 };
+/* Puxar para baixo para atualizar. */
+(function(){
+  let y0=null,x0=0,dy=0,ativo=false,ocupado=false; const LIM=64;
+  const el=()=>document.getElementById('puxar');
+  document.addEventListener('touchstart',e=>{ y0=null; ativo=false; dy=0; if(ocupado||S.view!=='novidades'||S.offline||window.scrollY>0||e.touches.length>1||document.querySelector('.sheet-bg')||e.target.closest('input')) return; y0=e.touches[0].clientY; x0=e.touches[0].clientX; },{passive:true});
+  document.addEventListener('touchmove',e=>{ if(y0==null) return; const t=e.touches[0], d=t.clientY-y0;
+    if(!ativo){ if(d<-6||Math.abs(t.clientX-x0)>Math.abs(d)+4||window.scrollY>0){ if(Math.abs(d)>6||Math.abs(t.clientX-x0)>6) y0=null; return; } if(d<8) return; ativo=true; }
+    if(e.cancelable) e.preventDefault(); dy=Math.min(96,Math.max(0,d-8)*.5); const p=el(); if(!p) return; p.classList.remove('solta'); p.style.height=dy+'px'; const r=p.firstChild; r.style.transform=`rotate(${dy*4}deg)`; r.style.opacity=Math.min(1,dy/LIM);
+  },{passive:false});
+  const fim=async()=>{ if(y0==null||!ativo){y0=null;return} y0=null; ativo=false; let p=el(); if(!p) return; p.classList.add('solta');
+    if(dy<LIM){ p.style.height='0'; return; }
+    ocupado=true; if(navigator.vibrate) navigator.vibrate(8); p.style.height='58px'; p.firstChild.style.cssText=''; p.classList.add('gira');
+    try{ await carregarNovidades(true); }finally{ ocupado=false; p=el(); if(p){ p.classList.add('solta'); p.classList.remove('gira'); p.style.height='0'; } } };
+  document.addEventListener('touchend',fim); document.addEventListener('touchcancel',fim);
+})();
 function verNov(id){
   const x=((S.nov||{}).itens||[]).find(i=>i.id===id); if(!x) return;
   const et=novEtiquetas(x.texto);
-  abrirSheet(`<h4 style="overflow-wrap:anywhere;padding-right:40px">@${esc(x.conta)}</h4><div class="muted small">${diaPT(iso(new Date(x.data)))}</div>
+  abrirSheet(`<div class="row" style="padding-right:40px;margin-bottom:4px">${fotoNov(x.conta,'novo')}<div style="min-width:0"><b style="overflow-wrap:anywhere">${esc(x.conta)}</b><div class="muted small">${diaPT(iso(new Date(x.data)))}</div></div></div>
     ${et.length?`<div class="nv-b">${et.map(e=>`<span class="badge ${e[1]}">${e[0]}</span>`).join('')}</div>`:''}
     ${httpsOu(x.img)?`<img class="nv-g" src="${esc(x.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
     <div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;font-size:15px">${esc(x.texto)}</div>
-    <div class="list" style="margin-top:16px"><button class="btn pri full" data-a="novEvento2" data-id="${esc(id)}">Guardar em Eventos</button>
+    <div class="list" style="margin-top:16px">${novGuardado(x)?'<button class="btn full" data-a="go" data-v="eventos">Ver nos Eventos</button>':`<button class="btn pri full" data-a="novEvento2" data-id="${esc(id)}">Guardar em Eventos</button>`}
     ${httpsOu(x.link)?`<a class="btn full" href="${esc(x.link)}" target="_blank" rel="noopener">Abrir no Instagram</a>`:''}</div>`);
 }
 /* Data do evento: só se houver uma única data futura no texto; a pessoa confirma no formulário. */
@@ -1134,7 +1244,7 @@ async function novMudarConta(conta,estado,temas){
   try{ await api('contaInstagram',{conta,estado,temas}); return true; }catch(e){ toast(eRede(e)?'Sem ligação':e.message); return false; }
 }
 document.addEventListener('submit',async e=>{ if(e.target.id!=='fnc') return; e.preventDefault(); const v=e.target.conta.value.trim(); if(!v) return; const b=e.target.querySelector('button'); b.disabled=true; b.textContent='A ver…';
-  if(await novMudarConta(v,'Seguir')){ toast('Conta adicionada'); await carregarNovidades(true); } if(b.isConnected){ b.disabled=false; b.textContent='Juntar'; } });
+  if(await novMudarConta(v,'Seguir')){ toast('Já seguem esta conta'); await carregarNovidades(true); } if(b.isConnected){ b.disabled=false; b.textContent='Seguir'; } });
 
 /* ---------- PAGAMENTOS ---------- */
 function esperadoMes(aid,m){
@@ -1384,9 +1494,13 @@ document.addEventListener('click', e => {
   switch(a){
     case 'go': S.view=el.dataset.v; if(S.view==='hoje'){S.dia=hoje();S.aulaSel=el.dataset.t||null;} fecharSheet(); render(); window.scrollTo(0,0); break;
     case 'menu': menu(); break;
-    case 'novidades': S.novCorte=novVisto(); S.novTab='tudo'; S.view='novidades'; lsSet('icy_nov_visto',new Date().toISOString()); render(); window.scrollTo(0,0); carregarNovidades(); break;
-    case 'novTab': S.novTab=el.dataset.f; render(); break;
-    case 'novAtualizar': el.disabled=true; el.textContent='A ver…'; carregarNovidades(true).then(()=>render()); break;
+    case 'novidades': S.novCorte=novVisto(); S.novTab='tudo'; S.novPerfil=''; S.view='novidades'; lsSet('icy_nov_visto',new Date().toISOString()); render(); window.scrollTo(0,0); carregarNovidades(); break;
+    case 'novTab': S.novTab=el.dataset.f; render(); window.scrollTo(0,0); break;
+    case 'novPerfil': if(S.novPerfil===id) break; S.novY=window.scrollY; S.novPerfil=id; render(); window.scrollTo(0,0); break;
+    case 'novVoltar': S.novPerfil=''; render(); window.scrollTo(0,S.novY||0); break;
+    case 'novMais': { const tx=el.closest('.po').querySelector('.po-tx'), b=el.closest('.po').querySelector('.po-mais'); if(!b) break; const c=tx.classList.toggle('curto'); b.textContent=c?'mais':'menos'; break; }
+    case 'novWa': { const x=S.nov.itens.find(i=>i.id===id); if(x) wa('',msgNov(x)); break; }
+    case 'novDeixar': if(!confirm('Deixar de seguir @'+id+' na app?')) break; el.disabled=true; novMudarConta(id,'Ignorar').then(ok=>{ if(!ok){el.disabled=false;return} S.nov.contas=S.nov.contas.filter(c=>c.conta!==id); S.nov.itens=S.nov.itens.filter(x=>x.conta!==id); lsSet('icy_nov',S.nov); S.novPerfil=''; render(); toast('Deixaram de seguir @'+id); }); break;
     case 'verNov': verNov(id); break;
     case 'novEvento2': novParaEvento(id); break;
     case 'novConta': { const est=el.dataset.f; el.disabled=true; novMudarConta(id,est).then(ok=>{ if(!ok){el.disabled=false;return} S.nov.contas=est==='Ignorar'?S.nov.contas.filter(c=>c.conta!==id):S.nov.contas.map(c=>c.conta===id?{...c,estado:est}:c); if(est==='Ignorar') S.nov.itens=S.nov.itens.filter(x=>x.conta!==id); lsSet('icy_nov',S.nov); render(); if(est==='Seguir') carregarNovidades(true); }); break; }
