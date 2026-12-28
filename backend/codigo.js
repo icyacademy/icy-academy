@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v19.2 · novidades com perfis'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v20 · editar despesas'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -77,6 +77,7 @@ function doPost(e) {
         case 'apagarPagamento': return json_(apagarPagamento_(user, req));
         case 'guardarPagEspaco': return json_(guardarPagEspaco_(user, req));
         case 'guardarDespesa': return json_(guardarDespesa_(user, req));
+        case 'editarDespesa': return json_(editarDespesa_(user, req));
         case 'apagarDespesa': return json_(apagarDespesa_(user, req));
         case 'apagarPagEspaco': return json_(apagarPagEspaco_(user, req));
         case 'apagarEvento': return json_(apagarPorId_('Eventos', req.id));
@@ -429,13 +430,28 @@ function guardarDespesa_(user, req) {
   acrescentar_(sh, t, [{ 'Data': paraData_(d.data), 'Descrição': String(d.desc).trim(), 'Categoria': d.cat || 'Outros', 'Valor (€)': Number(d.valor), 'Notas': d.notas || '' }]);
   return { ok: true };
 }
+function linhaDespesa_(t, d) {
+  return t.linhas.findIndex(x => String(x['Data']).slice(0, 10) === d.data && String(x['Descrição'] || '') === String(d.desc || '') && Math.abs(Number(x['Valor (€)']) - Number(d.valor)) < 0.005);
+}
+/** Altera uma despesa na própria linha. "antes" identifica-a; "despesa" traz os valores novos. */
+function editarDespesa_(user, req) {
+  gestao_(user);
+  const antes = req.antes || {}, d = req.despesa || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data) || !(Number(d.valor) > 0) || !String(d.desc || '').trim()) throw new Error('Despesa incompleta');
+  const sh = SpreadsheetApp.getActive().getSheetByName('Despesas');
+  if (!sh) throw new Error('Separador Despesas não encontrado');
+  const t = tabela_(sh), i = linhaDespesa_(t, antes);
+  if (i < 0) throw new Error('Esta despesa foi mudada ou apagada na folha. Atualizem a app.');
+  escreverLinha_(sh, t, i + 2, { 'Data': paraData_(d.data), 'Descrição': String(d.desc).trim(), 'Categoria': d.cat || 'Outros', 'Valor (€)': Number(d.valor), 'Notas': d.notas || '' });
+  return { ok: true };
+}
 function apagarDespesa_(user, req) {
   gestao_(user);
   const d = req.despesa || {};
   const sh = SpreadsheetApp.getActive().getSheetByName('Despesas');
   if (!sh) throw new Error('Separador Despesas não encontrado');
   const t = tabela_(sh);
-  const i = t.linhas.findIndex(x => String(x['Data']).slice(0, 10) === d.data && String(x['Descrição'] || '') === String(d.desc || '') && Math.abs(Number(x['Valor (€)']) - Number(d.valor)) < 0.005);
+  const i = linhaDespesa_(t, d);
   if (i < 0) throw new Error('Despesa não encontrada na folha');
   sh.deleteRow(i + 2);
   return { ok: true };
