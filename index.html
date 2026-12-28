@@ -430,6 +430,13 @@ function cap(t){return t.charAt(0).toUpperCase()+t.slice(1)}
 function diaPT(s){const d=parse(s);return DIAS[d.getDay()]+', '+d.getDate()+' de '+MESES[d.getMonth()]}
 function diaCurto(s){const d=parse(s);return DIAS_C[d.getDay()]+' '+d.getDate()+'/'+pad(d.getMonth()+1)}
 function mesPT(m){const [y,mm]=m.split('-').map(Number);return cap(MESES[mm-1])+' '+y}
+/* Valor escrito à mão: aceita vírgula ou ponto (12,50 · 12.50 · 1.234,56 · 12,50 €). NaN se não for um valor. */
+function lerEuros(v){
+  const m=/^(\d*|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)(?:[.,](\d{1,2}))?$/.exec(String(v==null?'':v).replace(/[\s€]/g,''));
+  if(!m||(!m[1]&&!m[2])) return NaN;
+  const t=(m[1].replace(/[.,]/g,'')||'0')+'.'+(m[2]||'0');
+  return Math.round(Number(t)*100)/100;
+}
 function eur(v){return (Number(v)||0).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function iniciais(n){return String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()}
 function nascP(n){const m=String(n||'').match(/^(\d{4}|-)?-(\d{2})-(\d{2})/);return m?{y:m[1]&&m[1]!=='-'?m[1]:'',m:m[2],d:m[3]}:null}
@@ -1125,14 +1132,15 @@ function formEvento(id,pre){
     <label class="lb">Turmas</label>${ts.map(t=>chk('turmas',t.nome,tsSel.includes(t.nome))).join('')}
     ${cvs.length?`<label class="lb">Covers</label>${cvs.map(c=>chk('covers',c.musica,cvSel.includes(c.musica))).join('')}`:''}
     <label class="lb">Requisitos</label><textarea class="in" name="requisitos" rows="4" placeholder="Duração máxima, idades, vídeo de candidatura, figurinos…">${esc(e.requisitos)}</textarea>
-    <div class="row"><div style="flex:1"><label class="lb">Custo (€)</label><input class="in" name="custo" type="number" step="0.01" min="0" inputmode="decimal" value="${e.custo!=null?esc(e.custo):''}"></div></div>
+    <div class="row"><div style="flex:1"><label class="lb">Custo (€)</label><input class="in" name="custo" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${e.custo!=null?esc(String(e.custo).replace('.',',')):''}"></div></div>
     <label class="lb">Link</label><input class="in" name="link" type="url" inputmode="url" value="${esc(e.link)}">
     <label class="lb">Notas</label><textarea class="in" name="notas" rows="2">${esc(e.notas)}</textarea>
     <button class="btn pri full" style="margin-top:18px">Guardar</button>
     ${id?`<button type="button" class="btn danger full" style="margin-top:8px" data-a="apagar" data-o="evento" data-id="${esc(id)}">Apagar evento</button>`:''}</form>`);
   document.getElementById('fev').onsubmit=async ev=>{ev.preventDefault();const f=ev.target;const b=f.querySelector('button.pri');b.disabled=true;b.textContent='A guardar…';
     const sel=n=>[...f.querySelectorAll('input[name="'+n+'"]:checked')].map(x=>x.value).join(', ');
-    const novo={id:id||'',nome:f.nome.value.trim(),tipo:f.tipo.value,estado:f.estado.value,data:f.data.value,dataFim:f.dataFim.value,hora:f.hora.value,prazo:f.prazo.value,local:f.local.value,turmas:sel('turmas'),covers:sel('covers'),requisitos:f.requisitos.value,custo:f.custo.value===''?'':Number(f.custo.value),link:f.link.value.trim(),notas:f.notas.value};
+    if(f.custo.value.trim()&&isNaN(lerEuros(f.custo.value))){ toast('Escrevam um valor válido, por exemplo 12,50'); f.custo.focus(); return; }
+    const novo={id:id||'',nome:f.nome.value.trim(),tipo:f.tipo.value,estado:f.estado.value,data:f.data.value,dataFim:f.dataFim.value,hora:f.hora.value,prazo:f.prazo.value,local:f.local.value,turmas:sel('turmas'),covers:sel('covers'),requisitos:f.requisitos.value,custo:f.custo.value.trim()===''||isNaN(lerEuros(f.custo.value))?'':lerEuros(f.custo.value),link:f.link.value.trim(),notas:f.notas.value};
     const tmp=id?null:novoTmp('E'); enfileirar('guardarEvento',{evento:{...novo}},null,tmp); novo.id=id||tmp;
     S.d.eventos=(S.d.eventos||[]).filter(x=>x.id!==novo.id).concat([novo]);lsSet('icy_dados',S.d);fecharSheet();render();toast('Evento guardado')
   };
@@ -1442,7 +1450,7 @@ function formDespesa(){
   abrirSheet(`<h4>Nova despesa</h4><div class="muted small">${esc(mesPT(m))}</div>
   <form id="fdp" style="margin-top:6px">
     <label class="lb">Descrição *</label><input class="in" name="desc" required placeholder="Ex.: Pagamento à professora">
-    <div class="row"><div style="flex:1"><label class="lb">Valor (€) *</label><input class="in" name="valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
+    <div class="row"><div style="flex:1"><label class="lb">Valor (€) *</label><input class="in" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" required></div>
     <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${dflt}" required></div></div>
     <label class="lb">Categoria</label><div class="dp-chips" id="dpCat">${CATS_DESP.map((c,i)=>`<button type="button" class="${i===0?'on':''}" data-x="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <label class="lb">Notas</label><input class="in" name="notas" placeholder="Opcional">
@@ -1451,8 +1459,9 @@ function formDespesa(){
   let cat=CATS_DESP[0];
   document.querySelectorAll('#dpCat button').forEach(b=>b.onclick=()=>{cat=b.dataset.x;document.querySelectorAll('#dpCat button').forEach(x=>x.classList.toggle('on',x===b))});
   document.getElementById('fdp').onsubmit=e=>{e.preventDefault();const f=e.target;
-    const d={data:f.data.value,desc:f.desc.value.trim(),cat,valor:Number(f.valor.value),notas:f.notas.value.trim()};
-    if(!d.desc||!(d.valor>0)) return;
+    const d={data:f.data.value,desc:f.desc.value.trim(),cat,valor:lerEuros(f.valor.value),notas:f.notas.value.trim()};
+    if(!(d.valor>0)){ toast('Escrevam um valor válido, por exemplo 12,50'); f.valor.focus(); return; }
+    if(!d.desc) return;
     S.d.despesas=(S.d.despesas||[]).concat([d]); lsSet('icy_dados',S.d);
     if(d.data.slice(0,7)!==S.mesPag) S.mesPag=d.data.slice(0,7);
     enfileirar('guardarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa registada');
@@ -1469,7 +1478,7 @@ function pagUrban(){
   const m=S.mesPag, c=contaUrban(m), falta=Math.max(0,c.total-c.pago);
   abrirSheet(`<h4>Pagar à ${URBAN}</h4><div class="muted small">${mesPT(m)} · ${fmtH(c.horas+c.horasPrev)} × ${eur(c.ph)}</div>
   <form id="fpu" style="margin-top:6px">
-    <div class="row"><div style="flex:1"><label class="lb">Valor (€)</label><input class="in" name="valor" type="number" step="0.01" min="0.01" inputmode="decimal" value="${falta?falta.toFixed(2):''}" required></div>
+    <div class="row"><div style="flex:1"><label class="lb">Valor (€)</label><input class="in" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${falta?falta.toFixed(2).replace('.',','):''}" required></div>
     <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${hoje()}"></div></div>
     <label class="lb">Método</label><div class="seg" id="segMetU">${['Transferência','MB Way','Numerário'].map((x,i)=>`<button type="button" class="${i===0?'on':''}" data-x="${x}">${x}</button>`).join('')}</div>
     <label class="lb">Notas</label><input class="in" name="notas" placeholder="Ex.: nº da fatura">
@@ -1478,7 +1487,8 @@ function pagUrban(){
   let met='Transferência';
   document.querySelectorAll('#segMetU button').forEach(b=>b.onclick=()=>{met=b.dataset.x;document.querySelectorAll('#segMetU button').forEach(x=>x.classList.toggle('on',x===b))});
   document.getElementById('fpu').onsubmit=e=>{e.preventDefault();const f=e.target;
-    const p={mes:m,valor:Number(f.valor.value),metodo:met,data:f.data.value,notas:f.notas.value,horas:c.horas+c.horasPrev,por:S.eu&&S.eu.nome};
+    const p={mes:m,valor:lerEuros(f.valor.value),metodo:met,data:f.data.value,notas:f.notas.value,horas:c.horas+c.horasPrev,por:S.eu&&S.eu.nome};
+    if(!(p.valor>0)){ toast('Escrevam um valor válido, por exemplo 12,50'); f.valor.focus(); return; }
     S.d.pagEspaco=(S.d.pagEspaco||[]).concat([p]); lsSet('icy_dados',S.d);
     enfileirar('guardarPagEspaco',{pagamento:p}); fecharSheet(); render(); toast('Pagamento à '+URBAN+' registado');
   };
@@ -1492,7 +1502,7 @@ function verPag(aid){
   ${pg.length?`<h3>Registos</h3>${pg.map(p=>`<div class="small row" style="margin:6px 2px;gap:10px"><span style="flex:1">${p.data?esc(p.data.split('-').reverse().join('/')):''} · ${esc(p.metodo||'')}</span><b>${eur(p.valor)}</b><button class="btn sm danger" style="min-height:30px;padding:4px 10px;font-size:12px" data-a="apagar" data-o="pag" data-i="${S.d.pagamentos.indexOf(p)}">Apagar</button></div>`).join('')}<p class="small muted">Para corrigir um valor, apaguem o registo e registem de novo.</p>`:''}
   <h3>Registar pagamento</h3>
   <form id="fpg">
-    <div class="row"><div style="flex:1"><label class="lb">Valor (€)</label><input class="in" name="valor" type="number" step="0.01" min="0.01" inputmode="decimal" value="${falta?falta.toFixed(2):''}" required></div>
+    <div class="row"><div style="flex:1"><label class="lb">Valor (€)</label><input class="in" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${falta?falta.toFixed(2).replace('.',','):''}" required></div>
     <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${hoje()}"></div></div>
     <label class="lb">Método</label><div class="seg" id="segMet">${['MB Way','Numerário','Transferência'].map((x,i)=>`<button type="button" class="${i===0?'on':''}" data-x="${x}">${x}</button>`).join('')}</div>
     <label class="lb">Notas</label><input class="in" name="notas">
@@ -1502,7 +1512,8 @@ function verPag(aid){
   let met='MB Way';
   document.querySelectorAll('#segMet button').forEach(b=>b.onclick=()=>{met=b.dataset.x;document.querySelectorAll('#segMet button').forEach(x=>x.classList.toggle('on',x===b))});
   document.getElementById('fpg').onsubmit=e=>{e.preventDefault();const f=e.target;
-    const p={aluno:aid,mes:m,valor:Number(f.valor.value),metodo:met,data:f.data.value,notas:f.notas.value};
+    const p={aluno:aid,mes:m,valor:lerEuros(f.valor.value),metodo:met,data:f.data.value,notas:f.notas.value};
+    if(!(p.valor>0)){ toast('Escrevam um valor válido, por exemplo 12,50'); f.valor.focus(); return; }
     S.d.pagamentos=(S.d.pagamentos||[]).concat([p]); lsSet('icy_dados',S.d);
     enfileirar('guardarPagamento',{pagamento:p}); fecharSheet(); render(); toast('Pagamento registado');
   };
