@@ -1445,26 +1445,28 @@ function vistaDespesas(m){
   if(urb) h+=`<div class="small muted" style="margin:10px 4px">O aluguer do espaço é calculado a partir das aulas e não precisa de ser registado aqui.</div>`;
   return h;
 }
-function formDespesa(){
-  const m=S.mesPag; const hj=hoje(); const dflt=hj.slice(0,7)===m?hj:m+'-01';
-  abrirSheet(`<h4>Nova despesa</h4><div class="muted small">${esc(mesPT(m))}</div>
+function formDespesa(i){
+  const m=S.mesPag; const hj=hoje(); const dflt=hj.slice(0,7)===m?hj:m+'-01', v=i!=null?(S.d.despesas||[])[i]:null;
+  const cats=v&&v.cat&&!CATS_DESP.includes(v.cat)?CATS_DESP.concat([v.cat]):CATS_DESP; let cat=v?v.cat||'Outros':CATS_DESP[0];
+  abrirSheet(`<h4>${v?'Editar despesa':'Nova despesa'}</h4><div class="muted small">${esc(mesPT(v?v.data.slice(0,7):m))}</div>
   <form id="fdp" style="margin-top:6px">
-    <label class="lb">Descrição *</label><input class="in" name="desc" required placeholder="Ex.: Pagamento à professora">
-    <div class="row"><div style="flex:1"><label class="lb">Valor (€) *</label><input class="in" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" required></div>
-    <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${dflt}" required></div></div>
-    <label class="lb">Categoria</label><div class="dp-chips" id="dpCat">${CATS_DESP.map((c,i)=>`<button type="button" class="${i===0?'on':''}" data-x="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-    <label class="lb">Notas</label><input class="in" name="notas" placeholder="Opcional">
-    <button class="btn pri full" style="margin-top:16px">Guardar despesa</button>
+    <label class="lb">Descrição *</label><input class="in" name="desc" required placeholder="Ex.: Pagamento à professora" value="${esc(v?v.desc:'')}">
+    <div class="row"><div style="flex:1"><label class="lb">Valor (€) *</label><input class="in" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${v?Number(v.valor).toFixed(2).replace('.',','):''}" required></div>
+    <div style="flex:1"><label class="lb">Data</label><input class="in" name="data" type="date" value="${v?v.data:dflt}" required></div></div>
+    <label class="lb">Categoria</label><div class="dp-chips" id="dpCat">${cats.map(c=>`<button type="button" class="${c===cat?'on':''}" data-x="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <label class="lb">Notas</label><input class="in" name="notas" placeholder="Opcional" value="${esc(v?v.notas:'')}">
+    <button class="btn pri full" style="margin-top:16px">${v?'Guardar alterações':'Guardar despesa'}</button>
   </form>`);
-  let cat=CATS_DESP[0];
   document.querySelectorAll('#dpCat button').forEach(b=>b.onclick=()=>{cat=b.dataset.x;document.querySelectorAll('#dpCat button').forEach(x=>x.classList.toggle('on',x===b))});
   document.getElementById('fdp').onsubmit=e=>{e.preventDefault();const f=e.target;
     const d={data:f.data.value,desc:f.desc.value.trim(),cat,valor:lerEuros(f.valor.value),notas:f.notas.value.trim()};
     if(!(d.valor>0)){ toast('Escrevam um valor válido, por exemplo 12,50'); f.valor.focus(); return; }
     if(!d.desc) return;
-    S.d.despesas=(S.d.despesas||[]).concat([d]); lsSet('icy_dados',S.d);
+    if(v) S.d.despesas=S.d.despesas.map(x=>x===v?d:x); else S.d.despesas=(S.d.despesas||[]).concat([d]);
+    lsSet('icy_dados',S.d);
     if(d.data.slice(0,7)!==S.mesPag) S.mesPag=d.data.slice(0,7);
-    enfileirar('guardarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa registada');
+    if(v) enfileirar('editarDespesa',{antes:v,despesa:d}); else enfileirar('guardarDespesa',{despesa:d});
+    fecharSheet(); render(); toast(v?'Despesa alterada':'Despesa registada');
   };
 }
 function verDespesa(i){
@@ -1472,7 +1474,8 @@ function verDespesa(i){
   abrirSheet(`<h4>${esc(d.desc)}</h4><div class="muted">${esc(d.cat)}</div>
   <div class="ux-val" style="margin:14px 0 4px">${eur(d.valor)}</div>
   <div class="pi-body" style="border:0;padding:0">${`<div class="pi-row"><span>Data</span><b>${esc(d.data.split('-').reverse().join('/'))}</b></div>`}${d.notas?`<div class="pi-row"><span>Notas</span><b>${esc(d.notas)}</b></div>`:''}</div>
-  <button type="button" class="btn danger full" style="margin-top:16px" data-a="apagar" data-o="desp" data-i="${i}">Apagar despesa</button>`);
+  <button type="button" class="btn pri full" style="margin-top:16px" data-a="editDespesa" data-i="${i}">Editar</button>
+  <button type="button" class="btn danger full" style="margin-top:8px" data-a="apagar" data-o="desp" data-i="${i}">Apagar despesa</button>`);
 }
 function pagUrban(){
   const m=S.mesPag, c=contaUrban(m), falta=Math.max(0,c.total-c.pago);
@@ -1643,6 +1646,7 @@ document.addEventListener('click', e => {
     case 'irMesPag': S.mesPag=el.dataset.x; render(); window.scrollTo({top:0,behavior:'smooth'}); break;
     case 'pagUrban': pagUrban(); break;
     case 'novaDespesa': formDespesa(); break;
+    case 'editDespesa': formDespesa(Number(el.dataset.i)); break;
     case 'verDespesa': verDespesa(Number(el.dataset.i)); break;
     case 'verPag': verPag(id); break;
     case 'waLembrete': { const al=aluno(id); const s=estadoPagamento(id,S.mesPag);
