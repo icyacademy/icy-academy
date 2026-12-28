@@ -411,14 +411,17 @@ const S = {
   token: ls('icy_token'), eu: lsj('icy_eu'), d: normAlunos(lsj('icy_dados')),
   view: 'home', dia: hoje(), aulaSel: null, filtroAl: 'todos', busca: '',
   mesCal: hoje().slice(0,7), calDraft: null, calDirty: false, mesPag: hoje().slice(0,7), pagTab: ls('icy_pagTab')||'alunas',
-  fila: lsj('icy_fila') || [], aSincronizar: false, fotos: lsj('icy_fotos') || {}, offline: ls('icy_offline')==='1',
+  fila: lsj('icy_fila') || [], aSincronizar: false, aEnviar: null, mut: 0, porAplicar: null, fotos: lsj('icy_fotos') || {}, offline: ls('icy_offline')==='1',
   nov: lsj('icy_nov'), novTab: 'op', novTipo: '', novPerfil: '', novCorte: ''
 };
 
 /* ---------- utilidades ---------- */
 function ls(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsj(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
-function lsSet(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}catch(e){}}
+function lsSet(k,v){
+  const poe=()=>v==null?localStorage.removeItem(k):localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v));
+  try{poe()}catch(e){ if(k==='icy_fila'||k==='icy_dados'){ try{localStorage.removeItem('icy_fotos');localStorage.removeItem('icy_nov');poe()}catch(e2){} } }
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function pad(n){return String(n).padStart(2,'0')}
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -455,7 +458,7 @@ async function copiarTexto(t){
 function toast(m){document.querySelectorAll('.toast').forEach(x=>x.remove());const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 function gestao(){return S.eu&&S.eu.perfil==='Gestão'}
 function turma(id){return (S.d.turmas||[]).find(t=>t.id===id)||{id,nome:id}}
-function aluno(id){return (S.d.alunos||[]).find(a=>a.id===id)||{id,nome:'(aluno '+id+')'}}
+function aluno(id){id=idReal(id);return (S.d.alunos||[]).find(a=>a.id===id)||{id,nome:'(aluno '+id+')'}}
 function minhasTurmas(){const ts=(S.d.turmas||[]).filter(t=>t.ativa);return gestao()?ts:ts.filter(t=>String(t.professor).toLowerCase()===S.eu.email)}
 function alunosDaTurma(tid){const ids=new Set(S.d.inscricoes.filter(i=>i.turma===tid&&i.ativa).map(i=>i.aluno));return S.d.alunos.filter(a=>a.ativo&&ids.has(a.id)).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'))}
 function turmasDoAluno(aid){return S.d.inscricoes.filter(i=>i.aluno===aid&&i.ativa)}
@@ -494,26 +497,55 @@ function normAlunos(d){ (d&&d.alunos||[]).forEach(a=>{ if(a._n) return; a.nomeRe
 /* ---------- comunicação com a folha ---------- */
 async function api(acao, dados={}){
   if (DEMO) return demoApi(acao, dados);
-  const r = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao,token:S.token,...dados}),redirect:'follow'});
-  const j = await r.json();
-  if (!j.ok){ if (j.erro==='SESSAO'){ sair(true); } throw new Error(j.erro||'Erro'); }
+  const falha=(m,tipo)=>Object.assign(new Error(m),{tipo});
+  const corta=new AbortController(), rel=setTimeout(()=>corta.abort(),60000), tk=S.token;
+  let r, j;
+  try{ r = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao,token:S.token,...dados}),redirect:'follow',signal:corta.signal}); }
+  catch(e){ throw falha('Sem ligação à internet. Tentem outra vez.','rede'); }
+  finally{ clearTimeout(rel); }
+  try{ j = await r.json(); }catch(e){ throw falha('A folha não respondeu. Tentem outra vez daqui a pouco.','passageiro'); }
+  if (!j.ok){
+    if (j.erro==='SESSAO'){ if(S.token===tk) sair(true); throw falha('A sessão terminou.','sessao'); }
+    throw falha(j.erro||'Erro', /lock|bloqueio|timed? ?out|tempo limite|too many times|demasiadas vezes|servi[çc]o|service|server error|erro do servidor|try again|Não foi possível carregar o código/i.test(j.erro||'')?'passageiro':'');
+  }
   return j;
 }
+/* Vai buscar os dados à folha. Primeiro envia o que está por enviar: assim a folha nunca tapa uma alteração feita aqui. */
 async function carregar(silencioso){
-  if(S.offline){ render(); return; }
+  if(S.offline&&S.d){ render(); return; }
+  if(S.fila.length&&!S.offline) await sincronizar();
+  if(S.fila.length&&S.d){ render(); return; }
+  const mut=S.mut, tk=S.token;
   try{
     const j = await api('dados');
-    S.d = normAlunos(j); S.eu = j.eu; lsSet('icy_dados', S.d); lsSet('icy_eu', j.eu);
-    aplicarFilaLocal();
-    render(); carregarFotos(); carregarNovidades();
-  }catch(e){ if(eRede(e)) sugerirOffline(); else if(!silencioso) toast(e.message); }
+    if(S.token!==tk) return;
+    if(S.d&&(S.mut!==mut||S.fila.length)){ clearTimeout(S.tCarregar); S.tCarregar=setTimeout(()=>carregar(true),1500); return; } // houve alterações entretanto
+    if(silencioso&&S.d&&document.querySelector('.sheet-bg')){ S.porAplicar={j,mut}; return; } // não mexe na lista com uma janela aberta
+    aplicarDados(j);
+  }catch(e){
+    if(!S.token) return;
+    if(!S.d){ semDados(e.message); return; }
+    if(eRede(e)) sugerirOffline(); else if(!silencioso) toast(e.message);
+  }
 }
-function eRede(e){return /rede|fetch|Failed|Load|network|NetworkError|Internet/i.test(String(e&&e.message||e))}
+function aplicarDados(j){
+  S.porAplicar=null; S.d = normAlunos(j); S.eu = j.eu; lsSet('icy_dados', S.d); lsSet('icy_eu', j.eu);
+  render(); carregarFotos(); carregarNovidades();
+}
+function semDados(m){
+  document.getElementById('app').innerHTML=`<div class="login"><img src="${LOGO}" alt="ICY Academy"><div class="card empty" style="margin-top:28px"><p>${esc(m)}</p><button class="btn pri full" data-a="tentar">Tentar outra vez</button></div></div>`;
+}
+function eRede(e){return !!e&&e.tipo==='rede'}
 function novoTmp(p){return 'tmp'+p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+/* Um registo novo tem um ID provisório até a folha dar o definitivo. ALIAS lembra a troca para ecrãs e janelas já abertos. */
+const ALIAS={};
+function idReal(id){return ALIAS[id]||id}
 function trocarId(a,b){
+  ALIAS[a]=b;
   const sub=o=>JSON.parse(JSON.stringify(o).split(a).join(b));
   S.fila=sub(S.fila); S.d=sub(S.d);
   lsSet('icy_fila',S.fila); lsSet('icy_dados',S.d);
+  render();
 }
 function setOffline(v){
   S.offline=v; lsSet('icy_offline',v?'1':null); fecharSheet();
@@ -522,7 +554,9 @@ function setOffline(v){
 }
 let jaSugerido=false;
 function sugerirOffline(){
-  if(S.offline||jaSugerido) return; jaSugerido=true;
+  if(S.offline||jaSugerido) return;
+  if(document.querySelector('.sheet-bg')) return; // não fecha o que estiver a ser preenchido
+  jaSugerido=true;
   abrirSheet(`<h4>Sem ligação</h4><p class="muted">Não foi possível falar com a folha. Em modo offline podem continuar a usar a app normalmente; tudo fica guardado no telemóvel e é enviado quando voltarem a ficar online.</p>
   <div class="list" style="margin-top:14px"><button class="btn pri full" data-a="offlineOn">Passar a modo offline</button><button class="btn full" data-a="fechar">Tentar mais tarde</button></div>`);
 }
@@ -537,39 +571,59 @@ async function carregarFotos(){
   }
 }
 /* Fila de alterações: guarda no telemóvel e envia quando houver rede. */
-function enfileirar(acao,dados,chave,tmp){
-  if(chave) S.fila = S.fila.filter(x=>x.chave!==chave);
-  S.fila.push({acao,dados,chave,tmp,t:Date.now()}); lsSet('icy_fila',S.fila); sincronizar();
+let tSinc=null;
+function enfileirar(acao,dados,chave,tmp,espera){
+  Object.keys(ALIAS).forEach(a=>{ const t=JSON.stringify(dados); if(t.includes(a)) dados=JSON.parse(t.split(a).join(ALIAS[a])); });
+  // substitui a versão anterior da mesma alteração, exceto se já estiver a ser enviada
+  if(chave) S.fila = S.fila.filter(x=>x.chave!==chave||x.n===S.aEnviar);
+  S.fila.push({acao,dados,chave,tmp,n:novoTmp('op'),t:Date.now()}); S.mut++; lsSet('icy_fila',S.fila);
+  if(espera){ estadoSync(); clearTimeout(tSinc); tSinc=setTimeout(sincronizar,espera); } else sincronizar();
 }
-async function sincronizar(){
-  if(S.offline||S.aSincronizar||!S.fila.length) { estadoSync(); return; }
+let emCurso=null;
+function sincronizar(){ if(!emCurso) emCurso=enviarFila().finally(()=>{emCurso=null}); return emCurso; }
+async function enviarFila(){
+  if(S.offline||!S.token||!S.fila.length) { estadoSync(); return; }
   S.aSincronizar=true; estadoSync();
-  try{
-    while(S.fila.length){
-      const op=S.fila[0];
-      const j=await api(op.acao,op.dados);
-      S.fila.shift(); lsSet('icy_fila',S.fila);
+  const tira=n=>{ S.fila=S.fila.filter(x=>x.n!==n); lsSet('icy_fila',S.fila); };
+  let espera=0, recarregar=false;
+  while(S.fila.length&&!S.offline&&S.token){
+    const op=S.fila[0]; if(!op.n) op.n=novoTmp('op'); // alterações guardadas por versões antigas
+    S.aEnviar=op.n;
+    try{
+      const j=await api(op.acao,{...op.dados,op:op.n});
+      tira(op.n); jaSugerido=false;
       if(op.tmp&&j&&j.id&&j.id!==op.tmp) trocarId(op.tmp,j.id);
+    }catch(e){
+      if(e.tipo==='sessao') break; // fica guardado e segue depois de entrar outra vez
+      op.falhas=(op.falhas||0)+1; lsSet('icy_fila',S.fila);
+      if(e.tipo==='rede'){ sugerirOffline(); espera=8000; break; }
+      if(e.tipo==='passageiro'&&op.falhas<30){ espera=Math.min(60000,3000*op.falhas); break; }
+      tira(op.n); recarregar=true; toast('Erro ao guardar: '+e.message);
     }
-  }catch(e){ if(eRede(e)) sugerirOffline(); else { toast('Erro ao guardar: '+e.message); S.fila.shift(); lsSet('icy_fila',S.fila);} }
-  S.aSincronizar=false; estadoSync();
-  if(S.fila.length) setTimeout(sincronizar,8000);
-}
-function aplicarFilaLocal(){ /* as alterações pendentes já estão aplicadas aos dados locais quando foram feitas */
-  S.fila.filter(op=>op.acao==='guardarPresencas').forEach(op=>aplicarPresencasLocal(op.dados));
+  }
+  S.aEnviar=null; S.aSincronizar=false; estadoSync();
+  if(espera&&S.fila.length){ clearTimeout(tSinc); tSinc=setTimeout(sincronizar,espera); }
+  if(recarregar&&!S.fila.length) setTimeout(()=>carregar(true),2700); // volta a mostrar o que está mesmo na folha
 }
 function estadoSync(){const el=document.getElementById('sync');if(!el)return;if(S.offline){el.className='sync pend';el.textContent='Offline'+(S.fila.length?' · '+S.fila.length+' por enviar':'');return}if(S.fila.length){el.className='sync pend';el.textContent=S.aSincronizar?'A guardar…':'Por enviar ('+S.fila.length+')'}else{el.className='sync';el.textContent=DEMO?'':'Guardado'}}
-window.addEventListener('online',sincronizar);
-let ultimaCarga=Date.now();
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&S.token&&!S.offline&&Date.now()-ultimaCarga>60000){ ultimaCarga=Date.now(); carregar(true); sincronizar(); } });
+window.addEventListener('online',()=>{jaSugerido=false;sincronizar()});
+let ultimaCarga=Date.now(), ultimoDia=hoje();
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&S.token&&!S.offline&&Date.now()-ultimaCarga>60000){ ultimaCarga=Date.now(); carregar(true); }
+  if(document.visibilityState==='visible'&&ultimoDia!==hoje()){ ultimoDia=hoje(); S.dia=hoje(); S.aulaSel=null; S.mesPag=hoje().slice(0,7); if(!S.calDirty) S.mesCal=hoje().slice(0,7); if(S.d&&S.token&&!document.querySelector('.sheet-bg')) render(); } });
 
 /* ---------- arranque ---------- */
 function arrancar(){
   if (!S.token){ renderLogin(); return; }
   if (S.d) render(); else document.getElementById('app').innerHTML='<div class="spin"></div>';
-  carregar(!!S.d); sincronizar();
+  carregar(!!S.d);
 }
-function sair(expirou){ ['icy_nov','icy_token','icy_eu','icy_dados','icy_fila','icy_fotos'].forEach(k=>lsSet(k,null)); Object.assign(S,{token:null,eu:null,d:null,fila:[]}); renderLogin(expirou?'A sessão terminou. Entre outra vez.':''); }
+function sair(expirou){
+  // sessão terminada: as alterações por enviar ficam no telemóvel e seguem quando a mesma pessoa voltar a entrar
+  if(expirou&&S.fila.length) lsSet('icy_fila_de',(S.eu||{}).email||''); else { S.fila=[]; lsSet('icy_fila',null); lsSet('icy_fila_de',null); }
+  ['icy_nov','icy_token','icy_eu','icy_dados','icy_fotos','icy_offline'].forEach(k=>lsSet(k,null));
+  Object.assign(S,{token:null,eu:null,d:null,nov:null,fotos:{},offline:false,view:'home',calDraft:null,calDirty:false,porAplicar:null,manuais:[],extraRep:{}});
+  fecharSheet(); renderLogin(expirou?'A sessão terminou. Entre outra vez.'+(S.fila.length?' As alterações por enviar estão guardadas.':''):'');
+}
 
 function renderLogin(msg){
   document.getElementById('app').innerHTML = `
@@ -590,6 +644,7 @@ function renderLogin(msg){
     try{
       const j = await api('login',{email:f.email.value,codigo:f.codigo.value.trim().toUpperCase()});
       S.token=j.token; lsSet('icy_token',j.token); S.eu={nome:j.nome,perfil:j.perfil,email:j.email}; lsSet('icy_eu',S.eu);
+      const de=ls('icy_fila_de'); if(S.fila.length&&de&&de!==S.eu.email&&!confirm('Há '+S.fila.length+' alteração(ões) por enviar feitas com a conta '+de+'. Enviar agora com esta conta?')){ S.fila=[]; lsSet('icy_fila',null); } lsSet('icy_fila_de',null);
       document.getElementById('app').innerHTML='<div class="spin"></div>'; await carregar();
     }catch(err){ document.getElementById('lerr').textContent=err.message; b.disabled=false; b.textContent='Entrar'; }
   };
@@ -598,6 +653,13 @@ function renderLogin(msg){
 /* ---------- estrutura ---------- */
 function render(){
   if(!S.d){return}
+  // se estiverem a escrever num campo da página, o texto e o cursor mantêm-se
+  const at=document.activeElement, pg=document.getElementById('app'); let foco=null;
+  if(at&&at.tagName==='INPUT'&&pg.contains(at)&&(at.id||at.name)){ foco={q:at.id?'#'+at.id:'input[name="'+at.name+'"]',v:at.value,a:null}; try{foco.a=at.selectionStart}catch(e){} }
+  desenhar();
+  if(foco){ const n=pg.querySelector(foco.q); if(n){ n.value=foco.v; n.focus({preventScroll:true}); if(foco.a!=null) try{n.setSelectionRange(foco.a,foco.a)}catch(e){} } }
+}
+function desenhar(){
   if(S.view==='pag'&&!gestao()) S.view='home';
   const app=document.getElementById('app');
   const y=window.scrollY, mesmaVista=app.dataset.v===S.view;
@@ -636,7 +698,7 @@ function vistaHome(){
   const prox=aulas.find(a=>!a.fim||hm<a.fim);
   const ativos=S.d.alunos.filter(a=>a.ativo); const porId=ativos.filter(a=>/^Por identificar/.test(a.nome)).length;
   const emEnsaio=(S.d.covers||[]).filter(c=>c.estado==='Em ensaio').length;
-  const m=d.slice(0,7); const planeado=(S.d.calendario||[]).some(c=>c.data.slice(0,7)===m);
+  const m=d.slice(0,7); const planeado=mesPlaneado(m);
   const evs=(S.d.eventos||[]).filter(e=>e.estado!=='Não vamos'&&e.estado!=='Concluído'&&(!e.data||e.data>=d)).sort((a,b)=>(a.data||'9').localeCompare(b.data||'9'));
   const prazoPerto=(S.d.eventos||[]).filter(e=>e.estado==='A considerar'&&e.prazo&&e.prazo>=d&&diasAte(e.prazo)<=7).sort((a,b)=>a.prazo.localeCompare(b.prazo))[0];
   const subEv=prazoPerto?'Prazo de '+prazoPerto.nome+' '+quando(prazoPerto.prazo):evs[0]?evs[0].nome+(evs[0].data?' · '+diaCurto(evs[0].data):''):'Sem eventos marcados';
@@ -669,14 +731,16 @@ function vistaHome(){
 })();
 
 /* ---------- PRESENÇAS ---------- */
+/* Uma reposição avulsa não conta como mês planeado: as aulas do horário habitual continuam a aparecer. */
+function mesPlaneado(m){return (S.d.calendario||[]).some(c=>c.data.slice(0,7)===m&&c.tipo!=='Reposição')}
 function aulasDoDia(dia){
   const mes=dia.slice(0,7);
   const cal=S.d.calendario||[];
   const doDia=cal.filter(c=>c.data===dia);
   const minhas=new Set(minhasTurmas().map(t=>t.id));
   let aulas;
-  if(doDia.length || cal.some(c=>c.data.slice(0,7)===mes)) aulas=doDia.map(c=>({...c}));
-  else { const ds=DIAS[parse(dia).getDay()]; aulas=(S.d.turmas||[]).filter(t=>t.ativa&&t.dia===ds).map(t=>({data:dia,turma:t.id,inicio:t.inicio,fim:t.fim,local:t.local,tipo:'Normal'})); }
+  if(mesPlaneado(mes)) aulas=doDia.map(c=>({...c}));
+  else { const ds=DIAS[parse(dia).getDay()]; aulas=(S.d.turmas||[]).filter(t=>t.ativa&&t.dia===ds).map(t=>({data:dia,turma:t.id,inicio:t.inicio,fim:t.fim,local:t.local,tipo:'Normal'})).concat(doDia.map(c=>({...c}))); }
   (S.manuais||[]).filter(a=>a.data===dia&&!aulas.some(x=>x.turma===a.turma)).forEach(a=>aulas.push({...a}));
   // aulas extra que só existem nas presenças (ex.: marcadas sem calendário)
   (S.d.presencas||[]).filter(p=>p.data===dia).forEach(p=>{ if(!aulas.some(a=>a.turma===p.turma)) aulas.push({data:dia,turma:p.turma,inicio:'',fim:'',tipo:p.tipo||'Normal'}); });
@@ -687,17 +751,14 @@ function aplicarPresencasLocal(op){
   S.d.presencas=(S.d.presencas||[]).filter(p=>!(p.data===op.data&&p.turma===op.turma&&op.marcas.some(m=>m.aluno===p.aluno)));
   op.marcas.forEach(m=>{ if(m.estado) S.d.presencas.push({data:op.data,turma:op.turma,aluno:m.aluno,estado:m.estado,tipo:op.tipo}); });
 }
-let tGuardar=null;
 function marcar(dia,tid,tipo,alunoId,estado){
   aplicarPresencasLocal({data:dia,turma:tid,tipo,marcas:[{aluno:alunoId,estado}]});
   lsSet('icy_dados',S.d);
-  clearTimeout(tGuardar);
-  tGuardar=setTimeout(()=>{
-    const marcas=Object.entries(marcasDe(dia,tid)).map(([aluno,estado])=>({aluno,estado}));
-    // inclui os que ficaram "por marcar" para limpar na folha
-    alunosVisiveisAula(dia,tid,tipo).forEach(a=>{if(!marcas.some(m=>m.aluno===a.id))marcas.push({aluno:a.id,estado:''})});
-    enfileirar('guardarPresencas',{data:dia,turma:tid,tipo,marcas},'pres|'+dia+'|'+tid);
-  },900);
+  const marcas=Object.entries(marcasDe(dia,tid)).map(([aluno,estado])=>({aluno,estado}));
+  // inclui os que ficaram "por marcar" para limpar na folha
+  alunosVisiveisAula(dia,tid,tipo).forEach(a=>{if(!marcas.some(m=>m.aluno===a.id))marcas.push({aluno:a.id,estado:''})});
+  // fica logo guardado no telemóvel; o envio espera um pouco para juntar toques seguidos
+  enfileirar('guardarPresencas',{data:dia,turma:tid,tipo,marcas},'pres|'+dia+'|'+tid,null,900);
 }
 function alunosVisiveisAula(dia,tid,tipo){
   const base=alunosDaTurma(tid);
@@ -858,7 +919,7 @@ function formAluno(id){
     <button class="btn pri full" style="margin-top:18px">Guardar</button>
   </form>`);
   document.getElementById('fal').onsubmit=async e=>{
-    e.preventDefault(); const f=e.target; const b=f.querySelector('button.pri'); b.disabled=true; b.textContent='A guardar…';
+    e.preventDefault(); id=idReal(id); const f=e.target; const b=f.querySelector('button.pri'); b.disabled=true; b.textContent='A guardar…';
     const al={id:id||'',nome:f.stage.value.trim(),nomeReal:f.nomeReal.value.trim(),_n:1,nascimento:(()=>{const d=f.nDia.value,m=f.nMes.value,y=f.nAno.value.trim();if(!d||!m)return '';return (/^\d{4}$/.test(y)?y:'-')+'-'+m+'-'+d})(),contacto:f.contacto.value,encarregado:f.encarregado.value,contactoEnc:f.contactoEnc.value,emailEnc:f.emailEnc.value,imagem:f.imagem.value,notas:f.notas.value,ativo:id?f.ativo.checked:true,foto:a.foto||'',localidade:f.localidade.value.trim(),email:f.email.value.trim()};
     const turmas=ts.filter(t=>f['t_'+t.id].checked).map(t=>({turma:t.id,plano:f['p_'+t.id].value}));
     const tmp=id?null:novoTmp('A');
@@ -888,11 +949,13 @@ VISTAS.cal = () => {
   const vis=gestao()?as:as.filter(a=>minhas.has(a.turma));
   let h=`<h2 class="sec">Calendário</h2>
   <div class="datebar"><button class="icobtn" data-a="mesCal" data-n="-1">${ic('left',18)}</button><div class="d">${mesPT(m)}</div><button class="icobtn" data-a="mesCal" data-n="1">${ic('right',18)}</button></div>`;
+  const planeado=vis.some(a=>a.tipo!=='Reposição');
   h+=gradeMes(m,vis);
   if(S.calDirty) h+=`<div class="card small" style="border-color:var(--just);margin-bottom:10px">Há alterações por guardar neste mês.<div class="row" style="margin-top:8px;gap:8px"><button class="btn pri sm" data-a="guardarMes">Guardar mês</button><button class="btn sm" data-a="descartarMes">Descartar</button></div></div>`;
-  if(!vis.length){
+  if(!planeado){
     h+=`<div class="card empty"><div class="gotico">Mês por planear</div><p>${gestao()?'Gerem as aulas a partir do horário habitual e depois ajustem o que for preciso.':'A gestão ainda não planeou este mês.'}</p>${gestao()?`<button class="btn pri" data-a="gerarMes">Gerar a partir do horário</button>`:''}</div>`;
-  } else {
+  }
+  if(vis.length){
     let ult='';
     vis.forEach((a,i)=>{ if(a.data!==ult){ if(ult) h+='</div>'; h+=`<div class="cal-day" id="d-${a.data}"><div class="dt">${diaPT(a.data)}</div>`; ult=a.data; }
       const t=turma(a.turma);
@@ -909,7 +972,7 @@ VISTAS.cal = () => {
 /* Grelha mensal: dias com aula destacados (segunda a domingo) */
 function gradeMes(m,vis){
   const [y,mm]=m.split('-').map(Number), hj=hoje();
-  const prev=!vis.length; const fonte=prev?gerarMes(m):vis;
+  const prev=!vis.some(a=>a.tipo!=='Reposição'); const fonte=prev?gerarMes(m).concat(vis):vis;
   const porDia={};
   fonte.forEach(a=>{const d=porDia[a.data]=porDia[a.data]||{n:0,rep:0,canc:0};if(a.tipo==='Cancelada')d.canc++;else{d.n++;if(a.tipo==='Reposição')d.rep++}});
   const prim=new Date(y,mm-1,1,12), off=(prim.getDay()+6)%7, ndias=new Date(y,mm,0).getDate();
@@ -944,6 +1007,7 @@ function formAula(idx,nova){
   document.getElementById('fau').onsubmit=e=>{e.preventDefault();const f=e.target;
     const novo={data:f.data.value,turma:f.turma.value,inicio:f.inicio.value,fim:f.fim.value,local:f.local.value,tipo,notas:f.notas.value};
     if(novo.data.slice(0,7)!==S.mesCal){toast('A data tem de ser em '+mesPT(S.mesCal));return}
+    if(novo.inicio&&novo.fim&&novo.fim<=novo.inicio){toast('A hora de fim tem de ser depois do início');return}
     fecharSheet(); editarMes(l=>{ if(nova) l.push(novo); else l[idx]=novo; });
   };
 }
@@ -962,6 +1026,7 @@ function formReposicao(){
   const f=document.getElementById('frep');
   const criar=async avisar=>{
     if(!f.reportValidity()) return;
+    if(f.fim.value<=f.inicio.value){ toast('A hora de fim tem de ser depois do início'); return; }
     const a={data:f.data.value,turma:f.turma.value,inicio:f.inicio.value,fim:f.fim.value,local:f.local.value,tipo:'Reposição',notas:f.notas.value};
     S.d.calendario.push(a); lsSet('icy_dados',S.d);
     if(S.calDirty&&S.calDraft&&S.calDraft.mes===a.data.slice(0,7)) S.calDraft.aulas.push({...a});
@@ -1031,8 +1096,8 @@ function verCover(id){
     ${als.length+extra.length?`<button class="btn pri full" style="margin-top:10px">Guardar posições</button>`:''}
     <button type="button" class="btn full" style="margin-top:8px" data-a="editCover" data-id="${esc(id)}">Editar cover</button>
   </form>`);
-  document.getElementById('fpos').onsubmit=e=>{e.preventDefault();const f=e.target;
-    const novas=[...als,...extra].map(a=>({cover:id,aluno:a.id,parte:(f['p_'+a.id].value||'').trim()})).filter(p=>p.parte);
+  document.getElementById('fpos').onsubmit=e=>{e.preventDefault();id=idReal(id);const f=e.target;
+    const novas=[...als,...extra].map(a=>({cover:id,aluno:idReal(a.id),parte:(f['p_'+a.id].value||'').trim()})).filter(p=>p.parte);
     S.d.posicoes=(S.d.posicoes||[]).filter(p=>p.cover!==id).concat(novas); lsSet('icy_dados',S.d);
     enfileirar('guardarPosicoes',{cover:id,posicoes:novas},'pos|'+id); fecharSheet(); render(); toast('Posições guardadas');
   };
@@ -1054,7 +1119,7 @@ function formCover(id){
     <label class="lb">Notas</label><textarea class="in" name="notas" rows="2">${esc(c.notas)}</textarea>
     <button class="btn pri full" style="margin-top:18px">Guardar</button>
     ${id?`<button type="button" class="btn danger full" style="margin-top:8px" data-a="apagar" data-o="cover" data-id="${esc(id)}">Apagar cover</button>`:''}</form>`);
-  document.getElementById('fcv').onsubmit=async e=>{e.preventDefault();const f=e.target;const b=f.querySelector('button.pri');b.disabled=true;
+  document.getElementById('fcv').onsubmit=async e=>{e.preventDefault();id=idReal(id);const f=e.target;const b=f.querySelector('button.pri');b.disabled=true;
     const cv={id:id||'',musica:f.musica.value.trim(),grupo:f.grupo.value.trim(),membros:f.membros.value?Number(f.membros.value):'',turma:[...f.querySelectorAll('input[name="turmas"]:checked')].map(x=>x.value).join(', '),estado:f.estado.value,inicio:f.inicio.value,apresentacao:f.apresentacao.value,practice:f.practice.value.trim(),espelhado:f.espelhado.value.trim(),outros:f.outros.value.trim(),final:f.final.value.trim(),notas:f.notas.value};
     if(!cv.turma){toast('Escolham pelo menos uma turma');b.disabled=false;return}
     const tmp=id?null:novoTmp('C'); enfileirar('guardarCover',{cover:{...cv}},null,tmp); cv.id=id||tmp;
@@ -1137,9 +1202,11 @@ function formEvento(id,pre){
     <label class="lb">Notas</label><textarea class="in" name="notas" rows="2">${esc(e.notas)}</textarea>
     <button class="btn pri full" style="margin-top:18px">Guardar</button>
     ${id?`<button type="button" class="btn danger full" style="margin-top:8px" data-a="apagar" data-o="evento" data-id="${esc(id)}">Apagar evento</button>`:''}</form>`);
-  document.getElementById('fev').onsubmit=async ev=>{ev.preventDefault();const f=ev.target;const b=f.querySelector('button.pri');b.disabled=true;b.textContent='A guardar…';
+  document.getElementById('fev').onsubmit=async ev=>{ev.preventDefault();id=idReal(id);const f=ev.target;const b=f.querySelector('button.pri');
     const sel=n=>[...f.querySelectorAll('input[name="'+n+'"]:checked')].map(x=>x.value).join(', ');
     if(f.custo.value.trim()&&isNaN(lerEuros(f.custo.value))){ toast('Escrevam um valor válido, por exemplo 12,50'); f.custo.focus(); return; }
+    if(f.data.value&&f.dataFim.value&&f.dataFim.value<f.data.value){ toast('A data final é anterior à data de início'); return; }
+    b.disabled=true;b.textContent='A guardar…';
     const novo={id:id||'',nome:f.nome.value.trim(),tipo:f.tipo.value,estado:f.estado.value,data:f.data.value,dataFim:f.dataFim.value,hora:f.hora.value,prazo:f.prazo.value,local:f.local.value,turmas:sel('turmas'),covers:sel('covers'),requisitos:f.requisitos.value,custo:f.custo.value.trim()===''||isNaN(lerEuros(f.custo.value))?'':lerEuros(f.custo.value),link:f.link.value.trim(),notas:f.notas.value};
     const tmp=id?null:novoTmp('E'); enfileirar('guardarEvento',{evento:{...novo}},null,tmp); novo.id=id||tmp;
     S.d.eventos=(S.d.eventos||[]).filter(x=>x.id!==novo.id).concat([novo]);lsSet('icy_dados',S.d);fecharSheet();render();toast('Evento guardado')
@@ -1336,7 +1403,7 @@ function esperadoMes(aid,m){
 function estadoPagamento(aid,m){
   const e=esperadoMes(aid,m).total; const pago=(S.d.pagamentos||[]).filter(p=>p.aluno===aid&&p.mes===m).reduce((s,p)=>s+(p.valor||0),0);
   if(e<=0&&pago<=0) return {esperado:0,pago,cls:'',txt:'Sem valor'};
-  if(pago>=e) return {esperado:e,pago,cls:'ok',txt:'Pago'};
+  if(pago>=e-0.005) return {esperado:e,pago,cls:'ok',txt:'Pago'};
   if(pago>0) return {esperado:e,pago,cls:'warn',txt:'Falta '+eur(e-pago)};
   return {esperado:e,pago,cls:'bad',txt:'Em falta'};
 }
@@ -1366,10 +1433,10 @@ function fmtH(h){return String(Math.round(h*100)/100).replace('.',',')+' h'}
 function sessoesUrban(m){
   const ses={}, hj=hoje();
   if(m<urbanDesde()) return [];
-  // Horário fixo: cada turma ativa conta em todos os seus dias da semana do mês (exceto aulas canceladas no calendário)
+  // Mês planeado: conta o que está no calendário. Mês por planear: conta o horário habitual.
   const canc=new Set((S.d.calendario||[]).filter(c=>c.tipo==='Cancelada').map(c=>c.data+'|'+c.turma));
   const ini=parse(m+'-01');
-  (S.d.turmas||[]).filter(t=>t.ativa!==false).forEach(t=>{const wd=DIAS.findIndex(x=>x.toLowerCase()===String(t.dia||'').toLowerCase().trim());if(wd<0)return;
+  if(!mesPlaneado(m)) (S.d.turmas||[]).filter(t=>t.ativa!==false).forEach(t=>{const wd=DIAS.findIndex(x=>x.toLowerCase()===String(t.dia||'').toLowerCase().trim());if(wd<0)return;
     const d=new Date(ini);while(d.getMonth()===ini.getMonth()){if(d.getDay()===wd){const ds=iso(d);if(!canc.has(ds+'|'+t.id))ses[ds+'|'+t.id+'|Normal']={data:ds,turma:t.id,tipo:'Normal'}}d.setDate(d.getDate()+1)}});
   (S.d.presencas||[]).filter(p=>p.data.slice(0,7)===m).forEach(p=>{const k=p.data+'|'+p.turma+'|'+(p.tipo||'Normal');ses[k]=ses[k]||{data:p.data,turma:p.turma,tipo:p.tipo||'Normal'}});
   (S.d.calendario||[]).filter(c=>String(c.data).slice(0,7)===m&&c.tipo!=='Cancelada').forEach(c=>{const k=c.data+'|'+c.turma+'|'+(c.tipo||'Normal');ses[k]=Object.assign(ses[k]||{},{data:c.data,turma:c.turma,tipo:c.tipo||'Normal',inicio:c.inicio,fim:c.fim})});
@@ -1462,15 +1529,16 @@ function formDespesa(i){
     const d={data:f.data.value,desc:f.desc.value.trim(),cat,valor:lerEuros(f.valor.value),notas:f.notas.value.trim()};
     if(!(d.valor>0)){ toast('Escrevam um valor válido, por exemplo 12,50'); f.valor.focus(); return; }
     if(!d.desc) return;
-    if(v) S.d.despesas=S.d.despesas.map(x=>x===v?d:x); else S.d.despesas=(S.d.despesas||[]).concat([d]);
+    if(v){ const i=posDespesa(v); S.d.despesas=S.d.despesas.map((x,k)=>k===i?d:x); } else S.d.despesas=(S.d.despesas||[]).concat([d]);
     lsSet('icy_dados',S.d);
     if(d.data.slice(0,7)!==S.mesPag) S.mesPag=d.data.slice(0,7);
     if(v) enfileirar('editarDespesa',{antes:v,despesa:d}); else enfileirar('guardarDespesa',{despesa:d});
     fecharSheet(); render(); toast(v?'Despesa alterada':'Despesa registada');
   };
 }
+function posDespesa(d){const l=S.d.despesas||[];const i=l.indexOf(d);return i>=0?i:l.findIndex(x=>d&&x.data===d.data&&x.desc===d.desc&&x.valor===d.valor)}
 function verDespesa(i){
-  const d=(S.d.despesas||[])[i]; if(!d) return;
+  const d=(S.d.despesas||[])[i]; if(!d) return; S._desp=d;
   abrirSheet(`<h4>${esc(d.desc)}</h4><div class="muted">${esc(d.cat)}</div>
   <div class="ux-val" style="margin:14px 0 4px">${eur(d.valor)}</div>
   <div class="pi-body" style="border:0;padding:0">${`<div class="pi-row"><span>Data</span><b>${esc(d.data.split('-').reverse().join('/'))}</b></div>`}${d.notas?`<div class="pi-row"><span>Notas</span><b>${esc(d.notas)}</b></div>`:''}</div>
@@ -1533,7 +1601,7 @@ function atencaoAula(){
 function armado(el){ if(el.dataset.armed){return true} el.dataset.armed='1'; const t=el.innerHTML; el.textContent='Toque outra vez para apagar'; el.classList.add('armado'); setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.innerHTML=t;el.classList.remove('armado')}},3500); return false }
 function apagar(o,id,i){
   if(o==='pag'){ const p=S.d.pagamentos[i]; if(!p) return; S.d.pagamentos.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarPagamento',{pagamento:p}); verPag(p.aluno); render(); toast('Pagamento apagado'); return; }
-  if(o==='desp'){ const d=(S.d.despesas||[])[i]; if(!d) return; S.d.despesas.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa apagada'); return; }
+  if(o==='desp'){ i=posDespesa(S._desp); const d=(S.d.despesas||[])[i]; if(!d) return; S.d.despesas.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarDespesa',{despesa:d}); fecharSheet(); render(); toast('Despesa apagada'); return; }
   if(o==='pagU'){ const p=(S.d.pagEspaco||[])[i]; if(!p) return; S.d.pagEspaco.splice(i,1); lsSet('icy_dados',S.d); enfileirar('apagarPagEspaco',{pagamento:p}); render(); toast('Pagamento apagado'); return; }
   if(o==='evento'){ S.d.eventos=(S.d.eventos||[]).filter(x=>x.id!==id); lsSet('icy_dados',S.d); enfileirar('apagarEvento',{id}); fecharSheet(); render(); toast('Evento apagado'); return; }
   if(o==='cover'){ S.d.covers=(S.d.covers||[]).filter(x=>x.id!==id); S.d.posicoes=(S.d.posicoes||[]).filter(x=>x.cover!==id); lsSet('icy_dados',S.d); enfileirar('apagarCover',{id}); fecharSheet(); render(); toast('Cover apagado'); }
@@ -1552,7 +1620,8 @@ function arrastarParaFechar(bg, sh){
   sh.addEventListener('touchend',()=>{ if(y0==null)return; sh.style.transition='transform .22s ease-out'; if(dy>110){ sh.style.transform='translateY(100%)'; setTimeout(fecharSheet,200); } else { sh.style.transform=''; bg.style.background=''; } y0=null; });
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') fecharSheet(); });
-function fecharSheet(){ document.querySelectorAll('.sheet-bg').forEach(x=>x.remove()); document.body.style.overflow=''; }
+function fecharSheet(){ document.querySelectorAll('.sheet-bg').forEach(x=>x.remove()); document.body.style.overflow='';
+  if(S.porAplicar) setTimeout(()=>{ const p=S.porAplicar; if(!p||document.querySelector('.sheet-bg')) return; S.porAplicar=null; if(p.mut===S.mut&&!S.fila.length&&S.token) aplicarDados(p.j); else if(S.token) carregar(true); },350); }
 function menu(){
   abrirSheet(`<h4>${esc(S.eu.nome)}</h4><div class="muted small">${esc(S.eu.email)} · ${esc(S.eu.perfil)}</div>
   <div class="list" style="margin-top:16px">
@@ -1574,7 +1643,7 @@ function escolherAlunoAula(){
 document.addEventListener('click', e => {
   if(e.target.closest('a[href]')) return; // links abrem por si (ex.: vídeos), sem abrir a ficha por baixo
   const el=e.target.closest('[data-a]'); if(!el) return;
-  const a=el.dataset.a, id=el.dataset.id;
+  const a=el.dataset.a, id=idReal(el.dataset.id);
   switch(a){
     case 'go': S.view=el.dataset.v; if(S.view==='hoje'){S.dia=hoje();S.aulaSel=el.dataset.t||null;} fecharSheet(); render(); window.scrollTo(0,0); break;
     case 'menu': menu(); break;
@@ -1590,7 +1659,8 @@ document.addEventListener('click', e => {
     case 'novEvento2': novParaEvento(id); break;
     case 'novConta': { const est=el.dataset.f; el.disabled=true; novMudarConta(id,est).then(ok=>{ if(!ok){el.disabled=false;return} S.nov.contas=est==='Ignorar'?S.nov.contas.filter(c=>c.conta!==id):S.nov.contas.map(c=>c.conta===id?{...c,estado:est}:c); if(est==='Ignorar') S.nov.itens=S.nov.itens.filter(x=>x.conta!==id); lsSet('icy_nov',S.nov); render(); if(est==='Seguir') carregarNovidades(true); }); break; }
     case 'novTemas': { const c=S.nov.contas.find(x=>x.conta===id); if(!c) break; novMudarConta(id,'Seguir',!c.temas).then(ok=>{ if(!ok) return; c.temas=!c.temas; lsSet('icy_nov',S.nov); render(); carregarNovidades(true); }); break; }
-    case 'sair': fecharSheet(); sair(); break;
+    case 'tentar': el.disabled=true; el.textContent='A ligar…'; carregar(); break;
+    case 'sair': if(S.fila.length&&!confirm('Há '+S.fila.length+' alteração(ões) por enviar que se vão perder. Sair na mesma?')) break; fecharSheet(); sair(); break;
     case 'atualizar': fecharSheet(); toast('A atualizar…'); S.fotos={}; lsSet('icy_fotos',S.fotos); carregar(); break;
     case 'dia': S.dia=addDias(S.dia,Number(el.dataset.n)); S.aulaSel=null; render(); break;
     case 'diaHoje': S.dia=hoje(); S.aulaSel=null; render(); break;
@@ -1617,7 +1687,7 @@ document.addEventListener('click', e => {
     case 'filtroAl': S.filtroAl=el.dataset.f; render(); break;
     case 'waAluno': { const al=aluno(id); wa(al.contactoEnc||al.contacto,`Olá${al.encarregado?' '+al.encarregado.split(' ')[0]:''}! 💜 Aqui é a ICY Academy.\n`); break; }
     case 'mesCal': if(S.calDirty&&!confirm('Há alterações por guardar. Sair deste mês sem guardar?')) break; S.calDirty=false; S.calDraft=null; S.mesCal=addMes(S.mesCal,Number(el.dataset.n)); render(); break;
-    case 'gerarMes': S.calDraft={mes:S.mesCal,aulas:ordenar(gerarMes(S.mesCal))}; S.calDirty=true; render(); toast('Revejam e carreguem em Guardar mês'); break;
+    case 'gerarMes': S.calDraft={mes:S.mesCal,aulas:ordenar(gerarMes(S.mesCal).concat(aulasDoMes(S.mesCal).filter(a=>a.tipo==='Reposição')))}; S.calDirty=true; render(); toast('Revejam e carreguem em Guardar mês'); break;
     case 'novaAulaCal': formAula(-1,true); break;
     case 'editAula': formAula(Number(el.dataset.i)); break;
     case 'descartarMes': S.calDraft=null; S.calDirty=false; render(); break;
@@ -1646,7 +1716,7 @@ document.addEventListener('click', e => {
     case 'irMesPag': S.mesPag=el.dataset.x; render(); window.scrollTo({top:0,behavior:'smooth'}); break;
     case 'pagUrban': pagUrban(); break;
     case 'novaDespesa': formDespesa(); break;
-    case 'editDespesa': formDespesa(Number(el.dataset.i)); break;
+    case 'editDespesa': { const i=posDespesa(S._desp); if(i<0){ toast('Esta despesa já não existe'); fecharSheet(); } else formDespesa(i); break; }
     case 'verDespesa': verDespesa(Number(el.dataset.i)); break;
     case 'verPag': verPag(id); break;
     case 'waLembrete': { const al=aluno(id); const s=estadoPagamento(id,S.mesPag);

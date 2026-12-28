@@ -7,7 +7,7 @@
  * Segredos (SEGREDO, códigos de acesso) ficam na folha e nas propriedades do script, nunca aqui.
  */
 
-const VERSAO_CODIGO = 'v20 · editar despesas'; // ICY_CODIGO_OK
+const VERSAO_CODIGO = 'v21 · envio mais seguro'; // ICY_CODIGO_OK
 const TZ = 'Europe/Lisbon';
 const TOKEN_DIAS = 180;
 
@@ -64,33 +64,43 @@ function doPost(e) {
     const escreve = acao !== 'dados' && acao !== 'fotos' && acao !== 'novidades'; // as novidades gerem o próprio bloqueio
     if (escreve) lock.waitLock(20000);
     try {
-      switch (acao) {
-        case 'dados': return json_(dados_(user));
-        case 'fotos': return json_(fotos_(user, req));
-        case 'guardarPresencas': return json_(guardarPresencas_(user, req));
-        case 'guardarAluno': return json_(guardarAluno_(user, req));
-        case 'guardarPagamento': return json_(guardarPagamento_(user, req));
-        case 'guardarCalendario': return json_(guardarCalendario_(user, req));
-        case 'guardarCover': return json_(guardarCover_(user, req));
-        case 'guardarPosicoes': return json_(guardarPosicoes_(user, req));
-        case 'guardarEvento': return json_(guardarEvento_(user, req));
-        case 'apagarPagamento': return json_(apagarPagamento_(user, req));
-        case 'guardarPagEspaco': return json_(guardarPagEspaco_(user, req));
-        case 'guardarDespesa': return json_(guardarDespesa_(user, req));
-        case 'editarDespesa': return json_(editarDespesa_(user, req));
-        case 'apagarDespesa': return json_(apagarDespesa_(user, req));
-        case 'apagarPagEspaco': return json_(apagarPagEspaco_(user, req));
-        case 'apagarEvento': return json_(apagarPorId_('Eventos', req.id));
-        case 'apagarCover': return json_(apagarCover_(user, req));
-        case 'novidades': return json_(novidades_(user, req));
-        case 'contaInstagram': return json_(contaInstagram_(user, req));
-        default: throw new Error('Ação desconhecida');
-      }
+      // Cada alteração traz um número próprio: se a app a repetir (ex.: a resposta perdeu-se), não é feita duas vezes
+      const cache = CacheService.getScriptCache(), chaveOp = escreve && /^[\w-]{6,60}$/.test(String(req.op || '')) ? 'op_' + req.op : '';
+      const feita = chaveOp && cache.get(chaveOp);
+      if (feita) return ContentService.createTextOutput(feita).setMimeType(ContentService.MimeType.JSON);
+      const r = executar_(acao, user, req);
+      if (chaveOp) { SpreadsheetApp.flush(); cache.put(chaveOp, JSON.stringify(r), 21600); }
+      return json_(r);
     } finally {
       if (escreve) lock.releaseLock();
     }
   } catch (err) {
     return json_({ ok: false, erro: String(err.message || err) });
+  }
+}
+
+function executar_(acao, user, req) {
+  switch (acao) {
+    case 'dados': return dados_(user);
+    case 'fotos': return fotos_(user, req);
+    case 'guardarPresencas': return guardarPresencas_(user, req);
+    case 'guardarAluno': return guardarAluno_(user, req);
+    case 'guardarPagamento': return guardarPagamento_(user, req);
+    case 'guardarCalendario': return guardarCalendario_(user, req);
+    case 'guardarCover': return guardarCover_(user, req);
+    case 'guardarPosicoes': return guardarPosicoes_(user, req);
+    case 'guardarEvento': return guardarEvento_(user, req);
+    case 'apagarPagamento': return apagarPagamento_(user, req);
+    case 'guardarPagEspaco': return guardarPagEspaco_(user, req);
+    case 'guardarDespesa': return guardarDespesa_(user, req);
+    case 'editarDespesa': return editarDespesa_(user, req);
+    case 'apagarDespesa': return apagarDespesa_(user, req);
+    case 'apagarPagEspaco': return apagarPagEspaco_(user, req);
+    case 'apagarEvento': return apagarPorId_('Eventos', req.id);
+    case 'apagarCover': return apagarCover_(user, req);
+    case 'novidades': return novidades_(user, req);
+    case 'contaInstagram': return contaInstagram_(user, req);
+    default: throw new Error('Ação desconhecida');
   }
 }
 
@@ -366,10 +376,10 @@ function guardarCover_(user, req) {
 function guardarPosicoes_(user, req) {
   const sh = folha_('Posições');
   const t = tabela_(sh);
-  const apagar = [];
-  t.linhas.forEach((r, i) => { if (r['ID do cover'] === req.cover) apagar.push(i + 2); });
+  const apagar = [], notas = {}; // as notas só se escrevem na folha: mantêm-se
+  t.linhas.forEach((r, i) => { if (r['ID do cover'] === req.cover) { apagar.push(i + 2); notas[r['ID do aluno']] = r['Notas']; } });
   apagar.reverse().forEach(r => sh.deleteRow(r));
-  acrescentar_(sh, tabela_(sh), (req.posicoes || []).filter(p => p.aluno && p.parte).map(p => ({ 'ID do cover': req.cover, 'ID do aluno': p.aluno, 'Membro / parte': p.parte, 'Notas': p.notas || '' })));
+  acrescentar_(sh, tabela_(sh), (req.posicoes || []).filter(p => p.aluno && p.parte).map(p => ({ 'ID do cover': req.cover, 'ID do aluno': p.aluno, 'Membro / parte': p.parte, 'Notas': p.notas || notas[p.aluno] || '' })));
   return { ok: true };
 }
 
@@ -416,7 +426,7 @@ function guardarPagEspaco_(user, req) {
   const p = req.pagamento || {};
   if (!/^\d{4}-\d{2}$/.test(p.mes) || !(Number(p.valor) > 0)) throw new Error('Pagamento incompleto');
   const sh = folhaUrban_();
-  sh.getRange(sh.getLastRow() + 1, 1, 1, 7).setValues([[p.mes, Number(p.valor), paraData_(p.data || fmtData_(new Date())), p.metodo || '', Number(p.horas) || '', user.nome, p.notas || '']]);
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 7).setValues([[p.mes, Number(p.valor), paraData_(p.data || fmtData_(new Date())), p.metodo || '', Number(p.horas) || '', user.nome, texto_('Notas', p.notas || '')]]);
   return { ok: true };
 }
 /* ---------- Despesas (registadas na app ou na folha) ---------- */
@@ -572,16 +582,24 @@ function paraData_(txt) {
 
 function num_(v) { const n = Number(v); return isNaN(n) || v === '' ? null : n; }
 
+/* Texto escrito à mão que o Google Sheets transformaria noutra coisa ("24/7" numa data, "=LOVE" numa fórmula, "+351…" num número):
+ * o apóstrofo no início obriga-o a ficar como texto e não aparece na célula. */
+const COL_TEXTO = ['Nome', 'Nome (primeiro e último)', 'Stage name', 'Contacto', 'Encarregado de educação', 'Contacto do encarregado', 'Notas (alergias, lesões)', 'Localidade',
+  'Música', 'Grupo', 'Outros links', 'Notas', 'Membro / parte', 'Local', 'Turmas', 'Covers', 'Requisitos', 'Descrição', 'Categoria'];
+function texto_(h, v) {
+  return typeof v === 'string' && COL_TEXTO.indexOf(h) >= 0 && /^\s*([=+'-]|0\d|\d+\s*[\/.,:-]\s*\d)/.test(v) ? "'" + v : v;
+}
+
 function acrescentar_(sh, t, objs) {
   if (!objs.length) return;
   const largura = t.cab.length;
-  const linhas = objs.map(o => t.cab.map(h => (h in o ? o[h] : '')));
+  const linhas = objs.map(o => t.cab.map(h => (h in o ? texto_(h, o[h]) : '')));
   const inicio = sh.getLastRow() + 1;
   sh.getRange(inicio, 1, linhas.length, largura).setValues(linhas);
 }
 
 function escreverLinha_(sh, t, linha, obj) {
-  Object.keys(obj).forEach(h => { if (t.col[h]) sh.getRange(linha, t.col[h]).setValue(obj[h]); });
+  Object.keys(obj).forEach(h => { if (t.col[h]) sh.getRange(linha, t.col[h]).setValue(texto_(h, obj[h])); });
 }
 
 /* =====================================================================
@@ -709,7 +727,7 @@ function contasDoMes_(D, mes) {
     const ps = pagMes.filter(p => p.aluno === a.id);
     const pago = ps.reduce((s, p) => s + (p.valor || 0), 0);
     const metodo = Array.from(new Set(ps.map(p => p.metodo).filter(Boolean))).join(', ');
-    const estado = esperado === 0 ? (pago ? 'Pago' : '–') : pago >= esperado ? 'Pago' : pago > 0 ? 'Parcial' : 'Em falta';
+    const estado = esperado === 0 ? (pago ? 'Pago' : '–') : pago >= esperado - 0.005 ? 'Pago' : pago > 0 ? 'Parcial' : 'Em falta';
     return { nome: a.stage || a.nome, turmas: ins.map(i => nomeT(i.turma)).join(', '), plano: ins.map(i => i.plano).join(', '), esperado: esperado, pago: pago, metodo: metodo, estado: estado };
   }).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   // Pagamentos de alunas que já não estão ativas, mas pagaram este mês
@@ -727,10 +745,12 @@ function contasDoMes_(D, mes) {
   const horas = (i, f) => { const a = String(i || '').split(':'), b = String(f || '').split(':'); const h = (Number(b[0]) * 60 + Number(b[1] || 0) - Number(a[0]) * 60 - Number(a[1] || 0)) / 60; return h > 0 ? h : 0; };
   const sessoes = {};
   const contaEspaco = mes >= ESPACO_DESDE;
-  // Horário fixo: cada turma ativa conta em todos os seus dias da semana do mês, exceto aulas canceladas no calendário
+  // Mês planeado: conta o que está no calendário (sábados retirados ou trocados por reposições não contam a dobrar).
+  // Mês por planear: conta o horário habitual de cada turma.
+  const planeado = (D.calendario || []).some(c => String(c.data).slice(0, 7) === mes && c.tipo !== 'Reposição');
   const DS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const canc = new Set((D.calendario || []).filter(c => c.tipo === 'Cancelada').map(c => c.data + '|' + c.turma));
-  if (contaEspaco) turmas.forEach(t => {
+  if (contaEspaco && !planeado) turmas.forEach(t => {
     const wd = DS.findIndex(x => String(t.dia || '').toLowerCase().trim().indexOf(x) === 0);
     if (wd < 0) return;
     const p0 = mes.split('-').map(Number);
